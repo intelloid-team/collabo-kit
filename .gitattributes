@@ -1,0 +1,16 @@
+# 줄 끝은 LF로 통일한다(Windows의 core.autocrlf 설정과 무관하게 같은 내용으로 비교·검사).
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.svg text
+*.xlsx binary
+*.xls binary
+*.docx binary
+*.pptx binary
+*.hwp binary
+*.hwpx binary
+*.zip binary
+*.7z binary

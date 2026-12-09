@@ -1,0 +1,36 @@
+# Issue 댓글을 threads/에 기록하고 명령(/approve·/revise·/reject·/claim)을 처리한 뒤 Issue를 갱신한다 (AGENT_PROTOCOL_v2 §13.5).
+# 저장소 변수 SYNC_ENABLED=true 일 때만 동작한다. 댓글 본문은 도구가 이벤트 파일에서 읽는다(명령행에 넣지 않음).
+# Actions 사용 시간을 줄이려고 동기화를 같은 job에서 한다. 다른 동기화와 겹치면 동기화 도구가 더 새 기준을 우선한다.
+name: collabo-comments
+on:
+  issue_comment:
+    types: [created, edited]
+permissions:
+  contents: write
+  issues: write
+jobs:
+  journal:
+    if: vars.SYNC_ENABLED == 'true' && !github.event.issue.pull_request && github.event.comment.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: collabo
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: journal
+        name: 댓글 기록과 명령 처리
+        working-directory: collabo
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node framework/tools/collabo.mjs comments --event "$GITHUB_EVENT_PATH"
+      - name: Issue 동기화
+        if: steps.journal.outputs.changed == 'true'
+        working-directory: collabo
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node framework/tools/collabo.mjs sync

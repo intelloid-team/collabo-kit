@@ -1,0 +1,77 @@
+# collabo 자동화 (AGENT_PROTOCOL_v2 §13.4·§13.5). Actions 사용 시간을 줄이려고 한 job에서 차례로 실행한다.
+#  - push·PR: 기록 규칙 검사. 도구·자동화(.github/·.githooks/·framework/·examples/)가 바뀌었을 때만 시험도 돌린다.
+#  - main push·매일 아침·수동 실행: 파일 → Issue 동기화(저장소 변수 SYNC_ENABLED=true일 때)
+#  - 매일 아침: 빠진 댓글 기록(SYNC_ENABLED=true일 때). 동기화를 쓰지 않는 저장소는 아침 실행을 건너뛴다.
+# GitHub Free 조직의 private 저장소는 branch 보호를 쓸 수 없어 잘못된 push를 막지 못한다.
+# 검사가 실패하면 push 한 사람에게 GitHub 알림이 가고, 미리 막는 것은 .githooks/pre-push가 맡는다.
+# 동시 실행 묶음(concurrency)은 쓰지 않는다. 대기 중인 실행이 취소되면 그 push의 검사가 빠지기 때문이다.
+# 동기화가 겹치면 동기화 도구가 더 새 기준으로 갱신된 Issue를 건너뛰고, 중복으로 생긴 Issue를 닫는다.
+name: collabo
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 23 * * *'   # 매일 08:17 KST. 정각·30분은 GitHub 부하로 예약 실행이 더 늦어져 비킨다. 실행은 몇 시간 늦을 수 있다
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+jobs:
+  collabo:
+    # 아침 실행은 동기화·댓글 기록만 하므로, 동기화를 쓰지 않으면 job을 띄우지 않는다.
+    if: github.event_name != 'schedule' || vars.SYNC_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+      HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      SYNC: ${{ vars.SYNC_ENABLED == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: collabo
+          fetch-depth: 0
+          # main은 실행 시점의 최신 main을 읽는다. 검사 범위(BASE..HEAD)는 그 이력 안에 있다.
+          ref: ${{ github.ref == 'refs/heads/main' && 'main' || '' }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: scope
+        name: 바뀐 범위
+        working-directory: collabo
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            code=false
+          elif [ -n "$BASE" ] && ! echo "$BASE" | grep -qE '^0+$' && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            if git diff --name-only "$BASE" "$HEAD" | grep -qE '^(\.github/|\.githooks/|framework/|examples/)'; then code=true; else code=false; fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "도구·자동화 시험: $code"
+      - id: lint
+        name: 기록 규칙 검사
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        continue-on-error: true
+        working-directory: collabo
+        run: node framework/tools/collabo.mjs lint --base "$BASE" --head "$HEAD"
+      - name: 도구 시험
+        if: steps.scope.outputs.code == 'true'
+        working-directory: collabo
+        run: node --test "framework/tools/test/*.test.mjs"
+      - name: Issue 동기화
+        if: env.SYNC == 'true'
+        working-directory: collabo
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node framework/tools/collabo.mjs sync
+      - name: 빠진 댓글 기록
+        if: env.SYNC == 'true' && github.event_name == 'schedule'
+        working-directory: collabo
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node framework/tools/collabo.mjs comments --reconcile
+      - name: 검사 결과
+        if: steps.lint.outcome == 'failure'
+        run: |
+          echo "::error title=collabo::기록 규칙 검사 실패 — '기록 규칙 검사' 단계의 오류를 확인하세요"
+          exit 1

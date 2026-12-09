@@ -1,0 +1,104 @@
+# 개발 현황 요약과 작업 기록 원문을 외부 문서 저장소에 게시한다 (AGENT_PROTOCOL_v2 §12.3).
+# 대상 저장소·경로·제품 범위는 framework/config/project.json 의 publish 값을 쓴다(collabo.mjs publish --target).
+# 원문은 요약 파일 옆 기록/ 폴더에 그대로 맞춘다(threads/ 제외). 바뀐 것이 없으면 commit 하지 않는다.
+#
+# 실행 위치: 저장소 변수 PUBLISH_RUNS_ON(JSON). 없으면 GitHub 서버 "ubuntu-latest"다.
+#  대상 저장소가 접속 IP 허용 목록을 쓰면, 허용된 망의 상시 장비에 self-hosted runner를 등록하고 그 label을 적는다.
+#  예) ["self-hosted","docs-runner"]  runner에는 git·ssh가 있어야 한다(Node는 setup-node가 설치한다).
+#  runner가 없으면 job은 대기하다가 24시간 뒤 실패한다.
+#
+# 대상 저장소 쓰기 자격(둘 중 하나, 둘 다 있으면 SSH 키를 쓴다):
+#  - 비밀값 PUBLISH_SSH_KEY: 쓰기 권한이 있는 계정(또는 대상 저장소 deploy key)에 등록한 SSH 키의 개인 키
+#    대상 조직이 SAML SSO를 쓰면 계정에 등록한 키를 Configure SSO → Authorize로 승인해야 한다.
+#  - 비밀값 PUBLISH_TOKEN: 대상 저장소 Contents 읽기·쓰기만 허용한 fine-grained token
+# 정기 게시는 저장소 변수 PUBLISH_ENABLED=true 일 때만 한다.
+# 수동 실행의 기본값은 시험 실행이다. 대상 저장소를 읽고 게시물을 만들어 artifact 로 남기며, 쓰기 권한은
+# git push --dry-run 으로만 확인한다(실제로 쓰지 않는다). 실제 게시는 dry_run 을 끄고 PUBLISH_ENABLED=true 일 때만 된다.
+name: collabo-publish
+on:
+  schedule:
+    - cron: '11 9 * * 1-5'   # 평일 18:11 KST. 정각을 비킨다(GitHub 부하로 예약 실행이 늦어짐). 실행은 몇 시간 늦을 수 있다
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '시험 실행(대상 저장소에 쓰지 않고 쓰기 권한만 확인, 게시물은 artifact로 내려받기)'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: collabo-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: vars.PUBLISH_ENABLED == 'true' || inputs.dry_run
+    runs-on: ${{ fromJSON(vars.PUBLISH_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 10
+    env:
+      DRY_RUN: ${{ inputs.dry_run == true }}
+      HAS_SSH: ${{ secrets.PUBLISH_SSH_KEY != '' }}
+      TZ: Asia/Seoul   # runner 장비 시간대와 무관하게 대상 저장소 commit 시각을 KST로 남긴다
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: collabo
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: cfg
+        name: 게시 설정 읽기
+        working-directory: collabo
+        run: node framework/tools/collabo.mjs publish --target >> "$GITHUB_OUTPUT"
+      - name: 대상 저장소 가져오기 (SSH 키)
+        if: env.HAS_SSH == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ steps.cfg.outputs.repository }}
+          ref: ${{ steps.cfg.outputs.branch }}
+          ssh-key: ${{ secrets.PUBLISH_SSH_KEY }}
+          path: target
+          sparse-checkout: ${{ steps.cfg.outputs.dir }}
+          lfs: false
+      - name: 대상 저장소 가져오기 (token)
+        if: env.HAS_SSH != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ steps.cfg.outputs.repository }}
+          ref: ${{ steps.cfg.outputs.branch }}
+          token: ${{ secrets.PUBLISH_TOKEN }}
+          path: target
+          sparse-checkout: ${{ steps.cfg.outputs.dir }}
+          lfs: false
+      - id: render
+        name: 요약·원문 생성
+        working-directory: collabo
+        env:
+          OUT: ${{ github.workspace }}/target/${{ steps.cfg.outputs.path }}
+        run: node framework/tools/collabo.mjs publish --out "$OUT"
+      - name: 게시물 보관(시험 실행)
+        if: env.DRY_RUN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: publish-preview
+          path: target/${{ steps.cfg.outputs.dir }}
+          retention-days: 7
+      - name: 게시
+        if: steps.render.outputs.changed == 'true' || env.DRY_RUN == 'true'
+        working-directory: target
+        env:
+          DIR: ${{ steps.cfg.outputs.dir }}
+          BRANCH: ${{ steps.cfg.outputs.branch }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A -- "$DIR"
+          if [ "$DRY_RUN" = true ]; then
+            git commit -q --allow-empty -m "시험 실행(push 하지 않음)"
+            git push --dry-run origin "HEAD:$BRANCH"
+            echo "시험 실행: 대상 저장소 읽기·쓰기 권한 확인됨, 실제로는 쓰지 않음. 게시물은 artifact publish-preview"
+            exit 0
+          fi
+          if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
+          git commit -m "docs(status): 개발 현황·작업 기록 자동 갱신 ($(TZ=Asia/Seoul date +%y%m%d))"
+          git push origin "HEAD:$BRANCH"

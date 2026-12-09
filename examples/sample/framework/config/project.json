@@ -1,0 +1,53 @@
+{
+  "schema_version": 2,
+  "_comment": "가상 예제 프로젝트의 설정. 실제 회사·사람과 관계없다.",
+  "project": {
+    "name": "사내 도서 대여 서비스",
+    "summary": "직원용 대여·반납 웹과 관리 도구 (가상 예제)",
+    "work_root": "도서대여",
+    "external_docs": { "kind": "shared-folder", "notation": "공유: <경로>" }
+  },
+  "products": [
+    { "id": "web", "name": "대여·반납 웹" },
+    { "id": "admin", "name": "관리 도구" },
+    { "id": "common", "name": "공통" }
+  ],
+  "code_repos": [
+    { "name": "library-web", "url": "https://github.com/example-org/library-web.git", "products": ["web"] },
+    { "name": "library-admin", "url": "https://github.com/example-org/library-admin.git", "products": ["admin"] }
+  ],
+  "people": {
+    "kim": { "name": "kim", "github": "kim-example", "emails": ["kim@example.com"] },
+    "lee": { "name": "lee", "github": "lee-example", "emails": ["lee@example.com"] }
+  },
+  "approvers": ["kim"],
+  "fallback": { "owner": "kim", "approver": "kim" },
+  "required_from": "task-0001",
+  "next_actor_by_status": {
+    "pending": "owner",
+    "awaiting_plan_approval": "approver",
+    "revision_requested": "owner",
+    "execution_unconfirmed": "owner",
+    "partial": "owner",
+    "blocked": "approver",
+    "failed": "approver",
+    "unconfirmed": "approver"
+  },
+  "issues": { "since": "task-0001", "include": [], "exclude": [] },
+  "legacy": {},
+  "lint": { "legacy_duplicate_ids": [] },
+  "ignored_authors": [],
+  "_publish_comment": "외부 게시 예(가상). 대상 저장소의 path에 현황 요약을, 그 옆 기록/ 폴더에 게시 제품 task의 원문과 include 파일을 둔다.",
+  "publish": {
+    "title": "도서 대여 서비스 개발 현황",
+    "publisher": "도서 대여 개발팀",
+    "status_note": null,
+    "products": ["web", "admin", "common"],
+    "repository": "example-org/library-docs",
+    "branch": "main",
+    "path": "현황/README.md",
+    "include": ["AGENT_PROTOCOL_v2.md"],
+    "rewrite_paths": [],
+    "replace": {}
+  }
+}

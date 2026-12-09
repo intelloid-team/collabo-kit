@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "_comment": "collabo 프로젝트 설정(AGENT_PROTOCOL_v2 §12·§13). 이 저장소는 kit 원본이라 사람을 두지 않는다. template으로 만든 새 저장소의 첫 설정(init)이 답 파일로 이 파일을 새로 쓴다(예: examples/sample/framework/config/project.json).",
+  "project": {
+    "name": "collabo-kit",
+    "summary": "사람과 AI agent의 파일 기반 협업 기록 체계(collabo) 공통 kit",
+    "work_root": null,
+    "external_docs": null
+  },
+  "products": [
+    { "id": "kit", "name": "collabo kit" }
+  ],
+  "code_repos": [],
+  "people": {},
+  "approvers": [],
+  "fallback": { "owner": null, "approver": null },
+  "required_from": "task-0001",
+  "next_actor_by_status": {
+    "pending": "owner",
+    "awaiting_plan_approval": "approver",
+    "revision_requested": "owner",
+    "execution_unconfirmed": "owner",
+    "partial": "owner",
+    "blocked": "approver",
+    "failed": "approver",
+    "unconfirmed": "approver"
+  },
+  "issues": {
+    "since": "task-0001",
+    "include": [],
+    "exclude": []
+  },
+  "legacy": {},
+  "lint": {
+    "legacy_duplicate_ids": []
+  },
+  "ignored_authors": [],
+  "publish": null
+}

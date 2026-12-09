@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "_comment": "첫 설정(init) 답 파일의 예(가상 예제 프로젝트, 설계_v1 §7.2). agent가 첫 설정 질문의 답을 이 모양으로 모아 저장소 밖 임시 파일로 만들고 collabo init --answers <파일>로 넘긴다. 만든 설정은 examples/sample의 설정과 같다.",
+  "project": {
+    "name": "사내 도서 대여 서비스",
+    "summary": "직원용 대여·반납 웹과 관리 도구 (가상 예제)",
+    "work_root": "도서대여",
+    "external_docs": { "kind": "shared-folder", "notation": "공유: <경로>" }
+  },
+  "repository_url": "https://github.com/example-org/library-collabo.git",
+  "products": [
+    { "id": "web", "name": "대여·반납 웹" },
+    { "id": "admin", "name": "관리 도구" },
+    { "id": "common", "name": "공통" }
+  ],
+  "code_repos": [
+    { "name": "library-web", "url": "https://github.com/example-org/library-web.git", "products": ["web"] },
+    { "name": "library-admin", "url": "https://github.com/example-org/library-admin.git", "products": ["admin"] }
+  ],
+  "people": {
+    "kim": { "name": "kim", "github": "kim-example", "emails": ["kim@example.com"] },
+    "lee": { "name": "lee", "github": "lee-example", "emails": ["lee@example.com"] }
+  },
+  "approvers": ["kim"],
+  "sync": false,
+  "publish": {
+    "title": "도서 대여 서비스 개발 현황",
+    "publisher": "도서 대여 개발팀",
+    "status_note": null,
+    "products": ["web", "admin", "common"],
+    "repository": "example-org/library-docs",
+    "branch": "main",
+    "path": "현황/README.md",
+    "include": ["AGENT_PROTOCOL_v2.md"],
+    "rewrite_paths": [],
+    "replace": {}
+  }
+}

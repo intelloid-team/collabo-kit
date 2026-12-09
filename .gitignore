@@ -1,0 +1,15 @@
+# 편집기·OS 임시 파일
+~$*
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+# 로컬 도구
+node_modules/
+status.json
+.svn/
+# 개인 설정(저장소에 올리지 않음)
+.collabo.local.json

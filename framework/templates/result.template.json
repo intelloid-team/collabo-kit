@@ -1,0 +1,33 @@
+{
+  "result_id": "result-YYYYMMDDTHHMMSSZ",
+  "task_id": "task-XXXX",
+  "plan_id": "plan-YYYYMMDDTHHMMSSZ",
+  "agent_name": "claude",
+  "status": "completed",
+  "started_at": "YYYY-MM-DDTHH:MM:SS+09:00",
+  "completed_at": "YYYY-MM-DDTHH:MM:SS+09:00",
+  "actual_duration_min": null,
+  "duration_sec": 0,
+  "previous_result": null,
+  "artifacts": [
+    {
+      "path": "docs/example.md",
+      "type": "document",
+      "lines_added": 0,
+      "note": ""
+    }
+  ],
+  "metrics": {},
+  "errors": [],
+  "warnings": [
+    {
+      "code": "EXAMPLE_CODE",
+      "message": "",
+      "blocking": false
+    }
+  ],
+  "links": {
+    "narrative": "agents/common/task-XXXX-result-claude-YYYYMMDDTHHMMSSZ.md",
+    "plan": "agents/common/task-XXXX-plan-claude-YYYYMMDDTHHMMSSZ.md"
+  }
+}
