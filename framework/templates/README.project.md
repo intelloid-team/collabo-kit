@@ -102,6 +102,7 @@ agent가 위처럼 하지 않으면 "collabo/AGENTS.md 읽고 따라 줘"라고 
 | kit 갱신 | agent에게 "kit 업데이트해 줘" → 바뀌는 공통 파일·충돌을 보고 확인 → 적용 → 한 commit (`node framework/tools/collabo.mjs update --to vX.Y.Z`, 확인 뒤 `--apply`) |
 
 - 승인자(`approver`)는 기본적으로 그 작업을 결정하는 사람 자신입니다. 다른 사람의 승인을 받으려면 그 사람을 승인자로 적습니다.
+- 승인을 다른 사람에게 맡기는(위임) 것도 같습니다. 승인자가 요청서의 `approver`를 그 사람으로 바꿔 기록합니다. 댓글이나 대화로 정한 것만으로는 승인 명령(`/approve`)과 검사가 알지 못합니다. addendum은 부모의 승인자를 이어받으므로, 그 addendum만 맡기려면 그 요청서에 `approver`를 적습니다. `project.json`의 `approvers`는 위임과 관계없이 모든 task를 승인할 수 있습니다.
 - 요청서의 `status`는 만들 때 `pending`으로 두고 고치지 않습니다. 지금 상태는 기록으로 계산됩니다(규약 §10).
 - Issue는 파일에서 자동으로 만들어지는 사본입니다. 본문·라벨·담당·열고 닫기는 파일 상태를 따르며 손으로 바꿔도 다음 동기화 때 되돌아갑니다.
 - `people`에 GitHub 계정이 등록된 사람의 Issue 댓글은 `threads/<task_id>.md`에 자동으로 기록되어 agent도 읽습니다. 등록되지 않은 계정의 댓글은 기록하지 않습니다(규약 §13.5).

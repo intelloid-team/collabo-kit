@@ -5,7 +5,7 @@
 
 [English](README.en.md)
 
-- 상태: v1.2.0(2026-12-09). MIT 라이선스([LICENSE](LICENSE))로 공개합니다. 변경 이력은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
+- 상태: v1.3.0(2026-12-14). MIT 라이선스([LICENSE](LICENSE))로 공개합니다. 변경 이력은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 - 설계: [docs/설계_v1.md](docs/설계_v1.md) · 도우미 답 예시: [docs/도우미_시나리오.md](docs/도우미_시나리오.md)
 - 출발점: 첫 적용 프로젝트에서 운영한 규약 v2.3과 도구입니다. 규약·안내·도구의 메시지는 한국어입니다.
 
@@ -14,7 +14,7 @@
 
 | 파일 | 내용 |
 |---|---|
-| [AGENT_PROTOCOL_v2.md](AGENT_PROTOCOL_v2.md) | 공통 규약(v2.6) |
+| [AGENT_PROTOCOL_v2.md](AGENT_PROTOCOL_v2.md) | 공통 규약(v2.7) |
 | [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) | agent 수칙과 도우미 수칙(대화 시작·대화 방식·맡기) — 어떤 agent든 같은 수칙을 읽는다 |
 | [PROJECT.md](PROJECT.md) | 프로젝트 고유 규칙 — 이 저장소에서는 kit 저장소 자신의 것 |
 | `framework/config/project.json` | 프로젝트 설정 — 사람·승인자·제품·Issue 범위·외부 게시 |

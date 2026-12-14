@@ -2,7 +2,7 @@
 addendum_id: task-XXXX-addendum-NN
 parent_task: task-XXXX
 title: <한 줄 제목 — 한국어>         # Issue 제목에 쓴다
-# owner / approver / products: (선택) 생략하면 부모 task 값을 이어받는다
+# owner / approver / products: (선택) 생략하면 부모 task 값을 이어받는다. 이 addendum만 다른 사람에게 승인을 맡기려면 approver를 적는다
 parent_result: result-<YYYYMMDDTHHMMSS>Z   # 참조하는 직전 result, 없으면 null
 kind: clarification              # clarification | scope_extension | correction | progress_check | blocker_resolution
 created_by: <email>

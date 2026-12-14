@@ -135,6 +135,19 @@ function checkRequest(ctx, rel, info) {
   }
 }
 
+// 승인 검토를 맡은 plan의 next_actor는 그 task의 허용 승인자(요청서 approver 또는 project.json approvers)여야 한다.
+// 승인을 다른 사람에게 맡기는 위임은 요청서 approver에 기록한다(§5) — 댓글·채팅 합의만으로는 /approve와 이 검사가 모른다.
+// 승인 검토인지는 next_action 문구로 안다(질문 전달 등과 구별하려고). next_action이 없으면 보지 않는다. 경고만 한다.
+const APPROVAL_REVIEW = /승인|approv/i;
+function checkReviewerIsApprover(ctx, rel, info, data) {
+  const { cwd, sha, config, report } = ctx;
+  const actor = personOf(config, data.next_actor);
+  if (!actor || !APPROVAL_REVIEW.test(String(data.next_action || ''))) return;
+  const { allowedApprovers } = rolesFor(config, info.id, metaReader(cwd, sha, ctx.files()));
+  if (allowedApprovers.has(actor)) return;
+  report.warn(rel, `next_actor(${actor})가 승인 검토를 맡았지만 ${info.id}의 승인자가 아니다(승인자: ${[...allowedApprovers].join(', ') || '없음'}) — 승인을 맡기려면 요청서의 approver를 ${actor}로 바꿔 기록한다. 댓글·채팅 합의만으로는 /approve와 검사가 알지 못한다(§5)`);
+}
+
 function checkArtifact(ctx, rel, info) {
   const { cwd, sha, config, report } = ctx;
   if (info.kind === 'sidecar') return;
@@ -155,6 +168,7 @@ function checkArtifact(ctx, rel, info) {
     if (!rolesFor(config, info.id, metaReader(cwd, sha, ctx.files())).owner) {
       report.error(rel, '담당이 정해지지 않은 task에는 plan을 발행하지 않는다 — 먼저 맡는다(Issue 댓글 /claim 또는 요청서 owner, §13.5)');
     }
+    checkReviewerIsApprover(ctx, rel, info, data);
     return;
   }
   if (info.kind === 'combined') {
@@ -220,7 +234,7 @@ function checkOwnerChange(ctx, rel, info, rev, previous, next) {
   ctx.guard(rel, `다른 사람의 담당을 바꿨다(${previous} → ${next || '없음'}) — 담당자 본인이나 승인자만 바꾼다. 담당자와 정한 인수라면 commit 메시지에 Collabo-Override: <사유>를 넣는다(§13.4)`);
 }
 
-// 요청서는 owner 행(맡기·넘기기)만 언제든 바꿀 수 있다. 다른 내용을 계획 발행 뒤에 바꾸면 경고한다.
+// 요청서는 owner 행(맡기·넘기기)과 approver 행(승인 위임, §5)만 언제든 바꿀 수 있다. 다른 내용을 계획 발행 뒤에 바꾸면 경고한다.
 function checkRequestEdit(ctx, rel, info) {
   const { cwd, sha, parent, config, report } = ctx;
   const beforeText = gitShow(cwd, parent, rel) || '';
@@ -230,7 +244,7 @@ function checkRequestEdit(ctx, rel, info) {
   checkOwnerChange(ctx, rel, info, parent, parseFrontmatter(beforeText).data.owner, data.owner);
   const strip = (text) => {
     const end = parseFrontmatter(text).end;
-    return text.split(/\r?\n/).filter((line, i) => !(i > 0 && i < end && /^owner:/.test(line))).join('\n');
+    return text.split(/\r?\n/).filter((line, i) => !(i > 0 && i < end && /^(owner|approver):/.test(line))).join('\n');
   };
   if (strip(beforeText) !== strip(afterText) && hasPlanAt(cwd, parent, info.id)) {
     report.warn(rel, '계획이 발행된 뒤 요청서를 고쳤다 — 범위 변경은 addendum으로 남긴다(§1-6)');

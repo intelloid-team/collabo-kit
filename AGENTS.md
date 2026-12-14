@@ -4,10 +4,10 @@
 2. 작업 전 `git pull --ff-only`. 문서를 발행하면 commit 후 바로 `git push` 한다. 거부되면 `git pull --rebase` 후 다시 push 한다. pull·push가 대화형 로그인(계정 선택·브라우저 인증·비밀번호 입력)을 요구하면 기다리지 말고 멈춘 뒤 사용자에게 알린다. 로그인 정보를 대신 넣지 않는다.
 3. 파일 이름·frontmatter는 `framework/templates/`를 따른다. 새 task 번호는 `tasks/NEXT_ID`로 정한다(§13.2). 새 요청서의 owner는 요청한 사람(정하지 않았으면 `unassigned`)이다. approver는 그 작업을 결정·승인할 사람으로, 따로 말하지 않으면 요청한 사람 자신이고 다른 사람의 승인을 받겠다고 하면 그 사람이다. 요청서의 `status`는 `pending`으로 두고 고치지 않는다. 상태는 조회 도구로 본다(§10).
 4. 새 plan은 `approval_status: pending`으로 발행한다. 스스로 승인하지 않는다. 담당이 정해지지 않은 task는 owner가 `unassigned`인 것이다(과거 기록의 판단은 §12.4). 사용자가 맡을 일을 물으면 이런 task를 조회 결과에서 골라 설명하고, 맡겠다고 하면 요청서에 owner를 그 사람 ID로 적고, 요청서에 approver가 없으면 approver도 그 사람(다른 사람의 승인을 받겠다고 하면 그 사람)으로 적어 plan보다 먼저 push 한다(owner는 Issue 댓글 `/claim`과 같은 효과, §13.5). 적기 직전에 `git pull --ff-only`로 owner가 아직 `unassigned`인지 다시 확인한다. push가 거부돼 다시 받으면 owner를 또 확인하고, 그 사이 다른 사람이 맡았으면 덮어쓰지 말고 멈춘 뒤 사용자에게 알린다(owner 행 충돌을 자기 값으로 풀지 않는다). 이미 담당이 있는 task의 owner는 그 담당자나 승인자만 바꾼다(§13.4).
-5. 발행된 plan/result는 고치지 않는다. 채팅으로 받은 승인·수정 요청·반려는 그 사용자가 해당 task의 승인자(`approver` 또는 `approvers`)일 때만 기록한다. 이때 그 plan의 `approval_status`·`approved_by`(사람 ID)·`approved_at` 3필드만 고쳐 push 한다. 승인자가 아니면 승인자에게 Issue 댓글 `/approve plan-…`을 요청한다. 별도 승인 파일을 만들지 않는다. 직전 작업의 작은 후속은 addendum 대신 직전 result 끝에 한 줄로 남긴다(§11).
+5. 발행된 plan/result는 고치지 않는다. 채팅으로 받은 승인·수정 요청·반려는 그 사용자가 해당 task의 승인자(`approver` 또는 `approvers`)일 때만 기록한다. 이때 그 plan의 `approval_status`·`approved_by`(사람 ID)·`approved_at` 3필드만 고쳐 push 한다. 승인자가 아니면 승인자에게 Issue 댓글 `/approve plan-…`을 요청한다. 별도 승인 파일을 만들지 않는다. 승인을 다른 사람에게 맡기는(위임) 일은 요청서 `approver`를 그 사람으로 바꿔 기록한다. 댓글·채팅 합의만으로는 승인 명령·검사·다음 행동자가 알지 못한다. addendum은 부모 값을 이어받으므로 그 addendum만 맡기려면 그 요청서에 `approver`를 적는다. 직전 작업의 작은 후속은 addendum 대신 직전 result 끝에 한 줄로 남긴다(§11).
 6. 사람과의 대화는 `threads/<task_id>.md`(Issue 댓글 기록)에서 읽는다. 이 파일은 고치지 않는다.
 7. 질문은 plan 질의사항에 `- Q-NN @사람ID: …` 한 줄씩 적는다. 사람 ID는 `framework/config/project.json`의 `people`이다.
-8. 누가 다음에 무엇을 해야 하는지 기본값과 다르면 plan/result에 `next_actor`·`next_action`을 적는다.
+8. 누가 다음에 무엇을 해야 하는지 기본값과 다르면 plan/result에 `next_actor`·`next_action`을 적는다. plan에서 승인 검토를 맡길 사람은 그 task의 승인자여야 하고, `next_action`에 승인이라고 적는다. 승인자가 아닌 사람에게 승인을 부탁하려면 먼저 5항의 위임을 기록한다(승인자에게 위임할지 묻는다).
 9. commit은 사용자의 git 신원(`git config user.name`·`user.email`)으로 한다. 이 신원이 비어 있거나 `people`의 emails에 없으면 먼저 사용자에게 알린다(§13.6).
 10. push 전 검사: `node framework/tools/collabo.mjs lint --base origin/main --head HEAD`
 11. token·비밀 키·개인 비밀번호는 어디에도 기록하지 않는다. 기록이 외부에 게시되는 프로젝트라면 `PROJECT.md`의 외부 게시 절(§12.3)을 따르고, 외부 독자가 읽는다는 전제로 쓴다. `references/`의 원본은 옮기거나 지우지 않는다. 제품 코드 저장소 push는 해당 task에서 사용자가 승인한 범위로만 한다.
@@ -51,5 +51,5 @@
       - 승인자도 함께 확인한다.
    3. 답을 받은 뒤 owner를 적는다. 요청서에 approver가 없으면 approver도 적는다. plan보다 먼저 push 하고, 무엇을 commit 했는지 알린다.
 7. **다른 사람의 일**: 다른 사람이 진행 중인 task(`collabo who`)는 이어받기 전에 그 사람에게 확인하도록 안내한다.
-8. **결정·승인**: 결정은 사용자가 한다. 승인 기록은 사용자가 그 task의 승인자일 때만 남긴다(앞 목록 5항).
+8. **결정·승인**: 결정은 사용자가 한다. 승인 기록과 승인 위임 기록(요청서 `approver` 변경)은 사용자가 그 task의 승인자일 때만 남긴다(앞 목록 5항). 위임받았다는 말만 듣고 자기 쪽으로 바꾸지 않는다.
 9. **마무리**: 대화를 마칠 때 남긴 기록(commit)과 다음 할 일을 한두 줄로 정리한다.

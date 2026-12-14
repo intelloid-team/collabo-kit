@@ -89,7 +89,7 @@ export function decide({ repoRoot, config, taskId, login, command, now = new Dat
   if (!person) return no(`@${login} 계정이 ${configName(config)}의 people에 없습니다.`);
   const roles = rolesFor(config, taskId, (id) => requestMeta(repoRoot, id));
   if (!roles.allowedApprovers.has(person)) {
-    return no(`${taskId}의 승인자가 아닙니다: ${displayName(config, person)} (승인자: ${[...roles.allowedApprovers].map((p) => displayName(config, p)).join(', ')}).`);
+    return no(`${taskId}의 승인자가 아닙니다: ${displayName(config, person)} (승인자: ${[...roles.allowedApprovers].map((p) => displayName(config, p)).join(', ')}). 승인을 맡기려면 현재 승인자가 요청서의 \`approver\`를 바꿔 기록합니다(댓글만으로는 위임되지 않습니다).`);
   }
   const plans = findPlans(repoRoot, taskId);
   const latest = plans[plans.length - 1];

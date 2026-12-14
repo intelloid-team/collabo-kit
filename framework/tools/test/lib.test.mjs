@@ -100,6 +100,19 @@ test('담당·승인자: 미정, addendum 상속, 과거 기록 기본값', () =
   assert.equal(roles('task-0035').owner, 'kim', '과거 기록은 기본 담당자');
 });
 
+test('승인 위임: addendum에 적은 approver가 부모 값보다 우선하고, 프로젝트 approvers는 위임과 관계없이 허용된다', () => {
+  const metas = {
+    'task-0037': { owner: 'lee', approver: 'kim' },
+    'task-0037-addendum-01': { approver: 'lee' },
+    'task-0037-addendum-02': {},
+  };
+  const roles = (id) => rolesFor(CONFIG, id, (x) => metas[x] || null);
+  assert.equal(roles('task-0037-addendum-01').approver, 'lee', 'addendum에 적은 값이 우선');
+  assert.deepEqual([...roles('task-0037-addendum-01').allowedApprovers].sort(), ['kim', 'lee'], '위임받은 사람과 프로젝트 approvers(kim)가 모두 승인할 수 있다');
+  assert.equal(roles('task-0037-addendum-02').approver, 'kim', '적지 않으면 부모 값을 이어받는다');
+  assert.deepEqual([...roles('task-0037-addendum-02').allowedApprovers], ['kim']);
+});
+
 test('frontmatter 값 하나만 바꾸거나 없으면 넣는다', () => {
   const text = '---\naddendum_id: task-0036-addendum-01\nowner: unassigned   # 맡기 전\npriority: P1\n---\n본문\n';
   assert.equal(setFrontmatterValue(text, 'owner', 'lee'), text.replace('owner: unassigned', 'owner: lee'));

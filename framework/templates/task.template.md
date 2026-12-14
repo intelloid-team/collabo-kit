@@ -6,7 +6,7 @@ priority: P2              # P0 | P1 | P2 | P3
 status: pending           # 만들 때 pending, 이후 고치지 않는다 — 현재 상태는 조회 도구 (규약 §10)
 assigned_to: claude
 owner: <사람ID>           # 업무 책임자 — project.json people, 아직 없으면 unassigned
-approver: <사람ID>        # plan 승인자 — 기본은 작업을 결정하는 사람 자신, 다른 사람의 승인을 받으려면 그 사람
+approver: <사람ID>        # plan 승인자 — 기본은 작업을 결정하는 사람 자신. 다른 사람의 승인을 받거나 승인을 맡기려면(위임) 그 사람
 products: [<제품 값>]     # project.json products, 여러 개 가능
 created_by: <email>
 created_at: <YYYY-MM-DDTHH:MM:SS+09:00>

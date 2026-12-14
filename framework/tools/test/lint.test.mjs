@@ -389,3 +389,65 @@ test('고친 기록은 새로 생긴 줄만 보고, 승인 3필드만 바꾼 승
   assert.equal(follow.errors, '');
   assert.match(follow.warnings, /PC 절대 경로 1곳\(예: C:\/Users\/kim\/alpha-app\/out2\.bin\)/);
 });
+
+test('승인 검토를 맡은 plan의 next_actor가 그 task의 승인자가 아니면 경고하고, 요청서 approver로 위임하면 경고가 없다', () => {
+  const review = 'plan 검토(승인·수정 요청)';
+  const publish = (fields, request = { owner: 'lee', approver: 'kim', products: ['alpha'] }) => {
+    const repo = withTask(request);
+    write(repo.root, PLAN, plan('task-0037', T0, fields));
+    commit(repo.root, 'plan');
+    return lint(repo.root, repo.task);
+  };
+  const warned = publish({ next_actor: 'lee', next_action: review });
+  assert.equal(warned.errors, '', '경고일 뿐 push를 막지 않는다');
+  assert.match(warned.warnings, /next_actor\(lee\)가 승인 검토를 맡았지만 task-0037의 승인자가 아니다\(승인자: kim\)/);
+  assert.match(warned.warnings, /요청서의 approver를 lee로 바꿔 기록/);
+  assert.match(publish({ next_actor: 'lee', next_action: 'review the plan (approve or request changes)' }).warnings, /승인 검토를 맡았지만/, '영어 approve도 본다');
+  const quiet = (fields, request) => assert.doesNotMatch(publish(fields, request).warnings, /승인 검토를 맡았지만/);
+  quiet({ next_actor: 'lee', next_action: review }, { owner: 'lee', approver: 'lee', products: ['alpha'] }); // 위임이 기록된 요청서
+  quiet({ next_actor: 'kim', next_action: review });                                                        // 승인자 본인
+  quiet({ next_actor: 'kim', next_action: review }, { owner: 'lee', approver: 'lee', products: ['alpha'] }); // 프로젝트 approvers는 위임과 관계없이 승인자
+  quiet({ next_actor: 'lee', next_action: '질문 Q-01 답변' });                                                // 승인 검토가 아니다
+  quiet({ next_actor: 'lee' });                                                                             // next_action이 없으면 알 수 없다
+  quiet({ next_action: review });                                                                           // next_actor가 없으면 기본값(승인자)이다
+  const repo = withTask();
+  write(repo.root, 'tasks/task-0037-pilot.md', task('task-0037', { owner: 'lee', approver: 'lee', products: ['alpha'] }));
+  write(repo.root, PLAN, plan('task-0037', T0, { next_actor: 'lee', next_action: review }));
+  commit(repo.root, 'delegate and plan');
+  const same = lint(repo.root, repo.task);
+  assert.equal(same.errors, '');
+  assert.doesNotMatch(same.warnings, /승인 검토를 맡았지만|계획이 발행된 뒤 요청서를 고쳤다/, '같은 commit에서 위임하면 경고가 없다');
+});
+
+test('계획이 발행된 뒤 요청서의 approver 행을 더하거나 바꾸는 위임은 경고 없이 통과하고, 위임받은 사람의 승인도 통과한다', () => {
+  const repo = withTask();
+  const ADD = 'tasks/task-0037-addendum-01-scope.md';
+  const ADD_PLAN = `agents/common/task-0037-addendum-01-plan-claude-${T0}.md`;
+  const approve = (by) => plan('task-0037-addendum-01', T0, { approval_status: 'approved', approved_by: by, approved_at: '2026-10-24T11:00:00+09:00' });
+  write(repo.root, ADD, addendum('task-0037-addendum-01', { title: '범위', owner: 'lee' })); // approver가 없어 부모(kim)를 이어받는다
+  write(repo.root, ADD_PLAN, plan('task-0037-addendum-01', T0));
+  const planned = commit(repo.root, 'addendum plan');
+  write(repo.root, ADD_PLAN, approve('lee'));
+  commit(repo.root, 'approve before delegation');
+  assert.match(lint(repo.root, planned).errors, /task-0037-addendum-01의 승인자가 아니다: lee \(승인자: kim\)/, '위임을 기록하기 전에는 위임받으려던 사람의 승인이 오류');
+  g(repo.root, 'reset', '-q', '--hard', planned);
+  write(repo.root, ADD, addendum('task-0037-addendum-01', { title: '범위', owner: 'lee', approver: 'lee' })); // 줄 더하기
+  commit(repo.root, 'delegate');
+  const added = lint(repo.root, planned);
+  assert.equal(added.errors, '');
+  assert.doesNotMatch(added.warnings, /계획이 발행된 뒤 요청서를 고쳤다/, 'approver 행을 더해도 owner 행처럼 경고하지 않는다');
+  write(repo.root, ADD_PLAN, approve('lee'));
+  commit(repo.root, 'approve by delegate');
+  assert.equal(lint(repo.root, planned).errors, '', '위임을 기록한 뒤에는 위임받은 사람의 승인이 통과');
+  write(repo.root, ADD, addendum('task-0037-addendum-01', { title: '범위 변경', owner: 'lee', approver: 'lee' }));
+  commit(repo.root, 'edit title');
+  assert.match(lint(repo.root, planned).warnings, /계획이 발행된 뒤 요청서를 고쳤다/, '다른 줄을 함께 고치면 경고는 그대로 난다');
+  const other = withTask();
+  write(other.root, PLAN, plan('task-0037', T0));
+  const planned2 = commit(other.root, 'plan');
+  write(other.root, 'tasks/task-0037-pilot.md', task('task-0037', { owner: 'lee', approver: 'lee', products: ['alpha'] })); // 줄 바꾸기
+  commit(other.root, 'delegate');
+  const changed = lint(other.root, planned2);
+  assert.equal(changed.errors, '');
+  assert.doesNotMatch(changed.warnings, /계획이 발행된 뒤 요청서를 고쳤다/);
+});

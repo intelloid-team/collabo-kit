@@ -89,6 +89,7 @@ export function addendum(id, fields = {}) {
   const parent = id.replace(/-addendum-\d{2}$/, '');
   const lines = ['---', `addendum_id: ${id}`, `parent_task: ${parent}`];
   if (fields.title) lines.push(`title: ${fields.title}`);
+  for (const key of ['owner', 'approver']) if (fields[key] !== undefined) lines.push(`${key}: ${fields[key]}`);
   lines.push('kind: scope_extension', 'created_by: kim@example.com', 'created_at: 2026-10-24T09:00:00+09:00', 'priority: P2', '---', '', `# 추가 요청: ${fields.heading || '범위 추가'}`, '');
   return lines.join('\n');
 }
@@ -100,6 +101,7 @@ export function plan(id, ts, fields = {}, body = '') {
     `approval_status: ${fields.approval_status || 'pending'}        # pending | approved | rejected | revision_requested`,
     `approved_by: ${fields.approved_by || 'null'}`, `approved_at: ${fields.approved_at || 'null'}`, 'previous_plan: null',
     ...(fields.next_actor ? [`next_actor: ${fields.next_actor}`] : []),
+    ...(fields.next_action ? [`next_action: ${fields.next_action}`] : []),
     '---', '', '# 작업 계획서', '', body].join('\n');
 }
 

@@ -98,7 +98,7 @@ collabo/                          # 이 저장소 — 작업 기본 폴더 안�
 | `status` | ○ | 만들 때 `pending`. 이후 고치지 않는다 — 현재 상태는 §10 |
 | `assigned_to` | ○ | 수행 agent 이름 (예: `claude`) |
 | `owner` | ○* | 업무 책임자 사람 ID — `framework/config/project.json`의 `people` 키. 아직 정하지 않았으면 `unassigned` |
-| `approver` | ○* | plan 승인자 사람 ID. 기본은 그 작업을 결정하는 사람 자신이고, 다른 사람의 승인을 받으려면 그 사람을 적는다 |
+| `approver` | ○* | plan 승인자 사람 ID. 기본은 그 작업을 결정하는 사람 자신이고, 다른 사람의 승인을 받으려면 그 사람을 적는다. 승인을 다른 사람에게 맡기는 위임도 이 값으로 기록한다(아래) |
 | `products` | ○* | 대상 제품, 여러 개 가능 — 값은 `project.json`의 `products`(§12.2) |
 | `created_by` | ○ | 작성자 이메일/식별자 |
 | `created_at` | ○ | 시간대를 포함한 ISO8601 |
@@ -110,6 +110,7 @@ collabo/                          # 이 저장소 — 작업 기본 폴더 안�
 \* `project.json`의 `required_from` 이후 task부터 필수다.
 
 - `assigned_to`는 수행 agent이고, 책임·승인은 사람(`owner`·`approver`)에게 둔다.
+- **승인 위임**: 승인자가 다른 사람에게 plan 승인을 맡기는 것도 요청서의 `approver`를 그 사람으로 바꿔 기록한다. 댓글·채팅으로 정한 것만으로는 `/approve`·검사·다음 행동자 표시가 알지 못한다. addendum은 부모 값을 이어받으므로 그 addendum만 맡기려면 그 요청서에 `approver`를 적는다(부모 task의 값을 바꾸면 이어받는 addendum 모두에 적용된다). `project.json`의 `approvers`는 위임과 관계없이 모든 task를 승인할 수 있다. `approver` 행은 계획 발행 뒤에도 바꿀 수 있다(§13.4).
 - 담당이 정해지지 않은 task(`owner: unassigned`)는 등록된 사람 누구나 맡을 수 있다(§13.5 `/claim` 또는 요청서 owner 행 변경). 이미 담당이 있으면 그 담당자나 승인자만 바꾼다(§13.4). plan은 owner가 정해진 뒤에 발행한다.
 - 번호는 전체 일련번호 하나다. 제품별 번호대·연도 폴더·사람별 홀짝 번호는 쓰지 않는다. 할당 절차는 §13.2.
 - 저장소 밖 문서는 열 수 있는 위치를 적는다. 이 프로젝트의 표기 방법은 §12.1.
@@ -133,7 +134,7 @@ collabo/                          # 이 저장소 — 작업 기본 폴더 안�
 | 권장 | `estimated_duration_min`, `approach`(short slug), `risks`(list), `previous_plan`(재발행이면 직전 `plan_id`) |
 | 선택 | `next_actor`(지금 행동할 사람 ID), `next_action`(해야 할 일 한 줄) |
 
-`next_actor`·`next_action`을 비워 두면 상태별 기본값(승인 대기 → `approver`, 그 외 진행 → `owner`)을 쓴다. 같은 `blocked`라도 대상이 다르면 명시한다.
+`next_actor`·`next_action`을 비워 두면 상태별 기본값(승인 대기 → `approver`, 그 외 진행 → `owner`)을 쓴다. 같은 `blocked`라도 대상이 다르면 명시한다. plan에서 `next_actor`로 승인 검토를 맡기려면 `next_action`에 승인이라고 적는다. 그 사람은 그 task의 승인자(요청서 `approver` 또는 `approvers`)여야 하고, 아니면 위임부터 요청서 `approver`에 기록한다(§5, 검사는 §13.4).
 
 본문 권장 섹션: **이해한 요구사항 / 접근 방안 / 단계별 계획 / 위험 및 가정 / 질의사항 / 예상 산출물**.
 
@@ -413,7 +414,7 @@ Collabo-Closes: task-####-addendum-NN[, task-####-addendum-NN …] — <마감 �
 ### 13.4 검사 (push·PR마다, 필수)
 
 - 새 파일의 이름 규칙과 필수 키(§5·§6.1·§6.2·§8.3). `required_from` 이후 task는 `owner`·`approver`·`products`가 필수다(`owner`는 `unassigned` 가능).
-- 요청서의 `owner` 행은 계획 발행 뒤에도 바꿀 수 있다(맡기·넘기기). 그 밖의 내용을 계획 발행 뒤에 바꾸면 경고한다.
+- 요청서의 `owner` 행(맡기·넘기기)과 `approver` 행(승인 위임, §5)은 계획 발행 뒤에도 바꿀 수 있다. 그 밖의 내용을 계획 발행 뒤에 바꾸면 경고한다.
 - 맡기는 owner가 `unassigned`일 때만이다. 이미 담당이 있는 task의 owner는 그 담당자(넘기기·내려놓기)나 승인자(재지정)만 바꾸고, 다른 사람이 바꾸면 오류다(commit 작성자 기준, merge에서 충돌을 풀며 한쪽의 담당을 버린 것도 같다). 담당자와 정한 인수는 `Collabo-Override`로 남긴다.
 - 담당이 미정인 task에는 plan을 발행할 수 없다.
 - 협업 기록을 바꾼 commit의 작성자 이메일이 `people`에 없으면 경고한다(§13.6).
@@ -423,6 +424,7 @@ Collabo-Closes: task-####-addendum-NN[, task-####-addendum-NN …] — <마감 �
 - 예외: 새 프로젝트의 첫 설정(`collabo init`) commit은 template에 딸려 온 kit 자신의 기록을 지우고 `NEXT_ID`를 0001로 되돌린다. `kit.json`의 kit 저장소 표시(`source: true`)가 빠지는 commit이 그것이며, `Collabo-Override` 없이 통과한다. `tasks/`·`agents/common/`·`threads/`의 빈 폴더 표시 파일 `.gitkeep`은 기록으로 보지 않는다.
 - 새 plan은 `approval_status: pending`으로 발행한다(스스로 승인 금지). result는 승인된 plan에만 연결한다.
 - 승인 3필드의 `approved_by`는 그 task의 `approver` 또는 `project.json`의 `approvers`에 있는 사람 ID다.
+- 새 plan의 `next_actor`가 승인 검토를 맡았는데(`next_action`에 승인 또는 approve가 있다) 그 사람이 그 task의 승인자(요청서 `approver` 또는 `approvers`)가 아니면 경고한다. 승인을 맡기려면 요청서 `approver`를 바꿔 기록한다(§5). 같은 commit에서 위임을 기록하면 경고하지 않는다. 경고만 하며 push를 막지 않는다.
 - 과거 기록의 이름·키 차이는 경고로만 표시한다(§12.4).
 - 새로 쓰거나 고친 기록의 새 줄에 PC 절대 경로가 있으면 경고한다(§6.4).
 - 사용자가 요청한 중복 정리나 작은 후속 처리(§11)처럼 기록을 지우거나 고쳐야 하면 commit 메시지에 `Collabo-Override: <사유>` 행을 넣는다. 그 commit의 수정·삭제 금지 오류가 경고로 바뀌고 사유가 이력에 남는다.
@@ -441,6 +443,7 @@ Collabo-Closes: task-####-addendum-NN[, task-####-addendum-NN …] — <마감 �
   - `/revise plan-YYYYMMDDTHHMMSSZ <사유>` — 수정 요청
   - `/reject plan-YYYYMMDDTHHMMSSZ <사유>` — 반려
 - 지정한 plan이 지금 승인 대기 중인 최신 plan이 아니면 처리하지 않고 다시 확인을 요청한다. 처리 결과는 plan 승인 3필드의 commit과 Issue 답글로 남고, 사유는 댓글 기록(`threads/`)에 남는다. 로컬에서 3필드를 고쳐 push 해도 같은 효력이다.
+- 승인을 다른 사람에게 맡기는 위임은 댓글 명령으로 되지 않는다. 승인자가 요청서 `approver`를 그 사람으로 바꿔 commit 한다(§5). 승인자가 아닌 계정의 명령은 처리하지 않고, 답글로 이 방법을 안내한다.
 - Issue는 `completed`이고 열린 addendum이 없을 때 자동으로 닫힌다. `failed`는 재작업 여부를 사람이 정해야 하므로 자동으로 닫지 않는다.
 
 ### 13.6 수행자 기록
@@ -463,6 +466,7 @@ Collabo-Closes: task-####-addendum-NN[, task-####-addendum-NN …] — <마감 �
 
 | 버전 | 날짜 | 변경 |
 |---|---|---|
+| v2.7 | 2026-12-14 | 승인 위임을 기록과 자동화에 반영. 승인 위임은 요청서 `approver`를 바꿔 기록하고 댓글·채팅만으로는 자동화가 모른다(§5). 승인 검토를 맡은 plan의 `next_actor`가 승인자가 아니면 경고(§6.1·§13.4), `approver` 행 수정은 계획 발행 뒤 요청서 수정 경고에서 제외(§13.4), 승인자가 아닌 계정의 `/approve`에는 위임 방법을 답글로 안내(§13.5). kit v1.3.0 |
 | v2.6 | 2026-12-07 | 공개 저장소 대비. Issue 댓글 기록·명령 처리는 `people`에 등록된 계정이 `collabo` 라벨이 있는 Issue에 단 댓글만 한다(§13.5). kit v1.2.0 |
 | v2.5 | 2026-11-18 | 첫 적용 프로젝트 시범 운영에서 나온 기록 쓰기 규칙. 단계가 든 plan 하나(§6.1), result 본문 기준과 저장소 밖 작업 폴더에 둘 것(§6.2), 경로 표기(§6.4)와 PC 절대 경로 경고(§13.4), 동시에 도는 세션도 addendum으로 나눔(§13.6). 기록 형식은 그대로다. |
 | v2.4 | 2026-10-30 | 공통 kit으로 일반화. 프로젝트 고유 규칙은 `PROJECT.md`로 옮기고 §12는 그 절을 가리킨다. 설정 파일은 `framework/config/project.json`(사람·승인자·제품·Issue 범위·외부 게시). result 선택 키 `actual_duration_min`. 도구는 `framework/tools/`의 Node 진입점(`collabo.mjs`, Node 22 이상). 이관 신원은 설정 `ignored_authors`로. 조직·프로젝트 이름과 예시를 일반화. |

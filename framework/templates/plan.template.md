@@ -11,8 +11,8 @@ approval_status: pending        # pending | approved | rejected | revision_reque
 approved_by: null
 approved_at: null
 previous_plan: null             # 재발행한 경우 직전 plan_id
-next_actor: null                # (선택) 지금 행동할 사람 ID. 비우면 승인자
-next_action: null               # (선택) 해야 할 일 한 줄. ': '가 들어가면 따옴표로 감싼다
+next_actor: null                # (선택) 지금 행동할 사람 ID. 비우면 승인자. 승인 검토를 맡길 사람은 그 task의 승인자여야 한다
+next_action: null               # (선택) 해야 할 일 한 줄. 승인 검토면 승인이라고 적는다. ': '가 들어가면 따옴표로 감싼다
 ---
 
 # 작업 계획서: <task title>

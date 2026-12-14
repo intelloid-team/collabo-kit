@@ -111,11 +111,31 @@ test('승인자가 아니거나 최신·대기 계획이 아니면 승인하지 
   const texts = replies(gh);
   assert.equal(texts.length, 4, 'people에 없는 계정에는 답하지 않는다');
   assert.match(texts[0], /task-0037의 승인자가 아닙니다: 홍길동\(lee\)/);
+  assert.match(texts[0], /승인을 맡기려면 현재 승인자가 요청서의 `approver`를 바꿔 기록합니다\(댓글만으로는 위임되지 않습니다\)/, '거절 답글이 위임 방법을 안내한다');
   assert.match(texts[1], new RegExp(`plan-${OLD}\`는 최신 계획이 아닙니다`));
   assert.match(texts[2], /계획이 없습니다/);
   assert.match(texts[3], /사유를 같은 줄에/);
   assert.equal(parseFrontmatter(originShow(repo, NEW_PLAN)).data.approval_status, 'pending');
   assert.equal((originShow(repo, 'threads/task-0037.md').match(/<!-- collabo:comment=/g) || []).length, 4, '명령 댓글도 대화로 기록된다(people에 없는 계정은 빼고)');
+});
+
+test('위임을 요청서 approver에 기록하기 전에는 거절하고, 기록한 뒤에는 위임받은 계정의 /approve가 승인 3필드를 기록한다', async () => {
+  const repo = setup();
+  const gh = client();
+  const run = (login, body) => processEvent({ event: event(login, body), repoRoot: repo.root, config: CONFIG, client: gh, now: NOW });
+  const refused = await run('lee-gh', `/approve plan-${NEW}`);
+  assert.equal(refused.decision.ok, false);
+  assert.match(replies(gh)[0], /task-0037의 승인자가 아닙니다.*요청서의 `approver`를 바꿔 기록합니다/);
+  assert.equal(parseFrontmatter(originShow(repo, NEW_PLAN)).data.approval_status, 'pending', '댓글만으로는 위임되지 않는다');
+  write(repo.root, 'tasks/task-0037-pilot.md', task('task-0037', { owner: 'lee', approver: 'lee', products: ['alpha'] }));
+  commit(repo.root, 'task-0037 요청서: 승인자를 lee로 지정');
+  g(repo.root, 'push', '-q', 'origin', 'main');
+  const granted = await run('lee-gh', `/approve plan-${NEW}`);
+  assert.equal(granted.decision.status, 'approved');
+  const data = parseFrontmatter(originShow(repo, NEW_PLAN)).data;
+  assert.deepEqual([data.approval_status, data.approved_by], ['approved', 'lee']);
+  assert.match(replies(gh)[1], /처리됨: `plan-20261024T020000Z` → \*\*승인\*\*/);
+  assert.equal(lintRange(repo.origin, repo.start, 'main', CONFIG).errors.length, 0, '위임 기록과 승인 기록 모두 검사를 통과한다');
 });
 
 test('승인자의 /approve는 승인 3필드만 바꿔 push 하고, 두 번째 명령은 이미 처리됐다고 답한다', async () => {
