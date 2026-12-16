@@ -147,6 +147,83 @@ test('doctor: 원격에 접속하지 못하면 실패로 알리고, git 저장�
   assert.deepEqual(doctorReport(plain, { quick: true }).items.map((item) => [item.check, item.status]), [['node', 'ok'], ['repository', 'fail']]);
 });
 
+// 추가 작업 트리 설정을 넣어 commit 한다. 작업 트리 원격은 로컬 bare 저장소다.
+function withTrees(p, trees, change = (config) => config) {
+  const file = path.join(p.root, 'framework', 'config', 'project.json');
+  const config = change({ ...JSON.parse(fs.readFileSync(file, 'utf8')), work_trees: trees });
+  fs.writeFileSync(file, JSON.stringify(config, null, 2));
+  commitAs(p.root, '작업 트리 설정', KIM);
+}
+
+test('doctor 작업 트리: 폴더 없음은 주의, 연결 안 됨·origin 다름은 실패, 연결되면 통과. 빠른 점검은 원격을 보지 않는다', () => {
+  const p = readyProject();
+  const treeOrigin = path.join(p.base, '자료.git');
+  g(p.base, 'init', '-q', '--bare', '-b', 'main', treeOrigin);
+  withTrees(p, [{ path: '자료', url: treeOrigin, setup: 'README 처음 한 번 7번' }, { path: '없는 폴더', url: treeOrigin }]);
+  const tree = path.join(p.workRoot, '자료');
+  fs.mkdirSync(tree);
+  let report = doctorReport(p.root, { quick: true });
+  assert.equal(statuses(report)['work_tree:없는 폴더'], 'warn');
+  assert.equal(statuses(report)['work_tree:자료'], 'fail');
+  const failed = report.items.find((item) => item.target === '자료');
+  assert.match(failed.message, /자료 폴더가 .*자료\.git에 연결되지 않았다/);
+  assert.equal(failed.fix.actor, 'agent');
+  assert.match(failed.fix.action, /README 처음 한 번 7번$/);
+  g(tree, 'init', '-q', '-b', 'main');
+  g(tree, 'remote', 'add', 'origin', path.join(p.base, 'other.git'));
+  report = doctorReport(p.root, { quick: true });
+  assert.equal(statuses(report)['work_tree:자료'], 'fail');
+  assert.match(report.items.find((item) => item.target === '자료').message, /origin\(.*other\.git\)이 설정 주소\(.*자료\.git\)와 다르다/);
+  g(tree, 'remote', 'set-url', 'origin', treeOrigin);
+  report = doctorReport(p.root, { quick: true });
+  assert.equal(statuses(report)['work_tree:자료'], 'ok');
+  assert.equal(statuses(report)['work_tree_access:자료'], undefined, '빠른 점검은 원격 접속을 하지 않는다');
+  const run = spawnSync(process.execPath, [CLI, 'doctor', '--root', p.root, '--quick'], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /\| 작업 트리 없는 폴더 \| 주의 \|/);
+});
+
+test('doctor 작업 트리: 전체 점검은 원격 접근과 이 PC가 받지 않은 commit을 본다(fetch 없이)', () => {
+  const p = readyProject();
+  const treeOrigin = path.join(p.base, '자료.git');
+  g(p.base, 'init', '-q', '--bare', '-b', 'main', treeOrigin);
+  withTrees(p, [{ path: '자료', url: treeOrigin }]);
+  const seed = path.join(p.base, 'seed');
+  g(p.base, 'clone', '-q', treeOrigin, seed);
+  g(seed, 'commit', '-q', '--allow-empty', '-m', '하나');
+  g(seed, 'push', '-q', 'origin', 'HEAD:main');
+  const tree = path.join(p.workRoot, '자료');
+  g(p.base, 'clone', '-q', treeOrigin, tree);
+  assert.equal(statuses(doctorReport(p.root))['work_tree_access:자료'], 'ok');
+  g(seed, 'commit', '-q', '--allow-empty', '-m', '둘');
+  g(seed, 'push', '-q', 'origin', 'HEAD:main');
+  const behind = doctorReport(p.root).items.find((item) => item.check === 'work_tree_access');
+  assert.equal(behind.status, 'warn');
+  assert.match(behind.message, /원격에 이 PC가 받지 않은 commit이 있다/);
+  assert.deepEqual(behind.fix.commands, ['git -C 자료 pull --ff-only']);
+  g(tree, 'fetch', '-q', 'origin');
+  assert.equal(statuses(doctorReport(p.root))['work_tree_access:자료'], 'warn', 'fetch만 하고 합치지 않았으면 아직 받지 않은 것이다');
+  g(tree, 'merge', '-q', '--ff-only', 'origin/main');
+  assert.equal(statuses(doctorReport(p.root))['work_tree_access:자료'], 'ok');
+  fs.rmSync(treeOrigin, { recursive: true, force: true });
+  assert.equal(statuses(doctorReport(p.root))['work_tree_access:자료'], 'warn', '원격에 접속하지 못하면 주의');
+});
+
+test('doctor 작업 트리: 작업 기본 폴더 밖이면 생략하고, 설정 모양이 틀리면 설정 파일 실패, 개인 파일의 기준 commit 모양도 본다', () => {
+  const p = readyProject();
+  withTrees(p, [{ path: '자료', url: path.join(p.base, '자료.git') }], (config) => ({ ...config, project: { ...config.project, work_root: '다른 폴더' } }));
+  assert.equal(statuses(doctorReport(p.root, { quick: true })).work_tree, 'skip');
+  withTrees(p, [{ path: '../밖', url: '' }, 'x'], (config) => ({ ...config, inbox: { broadcast_prefixes: ['[장비]', ''] } }));
+  const config = itemOf(doctorReport(p.root, { quick: true }), 'config');
+  assert.equal(config.status, 'fail');
+  assert.match(config.message, /work_trees\[0\]\.path는 작업 기본 폴더 기준 상대 경로다/);
+  assert.match(config.message, /work_trees\[0\]\.url\(origin 주소\)이 없다/);
+  assert.match(config.message, /work_trees\[1\]는 \{ path, url, setup \} 객체다/);
+  assert.match(config.message, /inbox\.broadcast_prefixes는 머리표 글의 목록이다/);
+  write(p.root, '.collabo.local.json', JSON.stringify({ person: 'kim', mode: 'guide', last_brief_commit: '아님', paths: { 'alpha-app': p.app } }));
+  assert.match(itemOf(doctorReport(p.root, { quick: true }), 'personal').message, /last_brief_commit이 commit 값이 아니다: 아님/);
+});
+
 test('redactUrl: 주소의 사용자 정보만 가린다', () => {
   assert.equal(redactUrl('https://user:token@github.com/org/repo.git'), 'https://***@github.com/org/repo.git');
   assert.equal(redactUrl('git@github.com:org/repo.git'), 'git@github.com:org/repo.git');

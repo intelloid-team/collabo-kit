@@ -5,7 +5,7 @@ Requests (tasks), plans, and results are kept as Markdown files. People make the
 
 [한국어](README.md)
 
-- Status: v1.3.0 (2026-12-14), released under the MIT License ([LICENSE](LICENSE)). See [CHANGELOG.md](CHANGELOG.md) for changes.
+- Status: v1.4.0 (2026-12-16), released under the MIT License ([LICENSE](LICENSE)). See [CHANGELOG.md](CHANGELOG.md) for changes.
 - Language: the protocol, guides, templates, and tool messages are in Korean. This English page is an overview; the Korean [README.md](README.md) and [design document](docs/설계_v1.md) are the reference.
 - Origin: the protocol (v2.3) and tools that ran on the first project that adopted collabo, generalized into a kit.
 
@@ -21,13 +21,13 @@ Requests (tasks), plans, and results are kept as Markdown files. People make the
 
 | Path | Contents |
 |---|---|
-| [AGENT_PROTOCOL_v2.md](AGENT_PROTOCOL_v2.md) | The common protocol (v2.7) |
+| [AGENT_PROTOCOL_v2.md](AGENT_PROTOCOL_v2.md) | The common protocol (v2.8) |
 | [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) | Rules for agents, including the assistant rules (how to start a conversation, conversation modes, taking over work) |
 | [PROJECT.md](PROJECT.md) | Project-specific rules — in this repository, the rules of the kit repository itself |
 | `framework/config/project.json` | Project settings — people, approvers, products, Issue scope, external publishing |
 | `framework/kit.json` | The kit version and the files the kit manages |
 | `framework/templates/` | Templates for tasks, addenda, plans, and results, and the README and PROJECT templates for new projects |
-| `framework/tools/`, `.github/workflows/` | Tools and automation: status, record checks (`lint`), file-to-Issue sync, comment journaling, external publishing, assistant queries (`brief`, `next`, `estimate`, `followups`, `who`), conversation mode (`mode`), environment check (`doctor`), first setup (`init`), and kit update (`update`). Run `node framework/tools/collabo.mjs help`. Tests: `node --test "framework/tools/test/*.test.mjs"` |
+| `framework/tools/`, `.github/workflows/` | Tools and automation: status, record checks (`lint`), file-to-Issue sync, comment journaling, external publishing, assistant queries (`brief`, `next`, `inbox`, `estimate`, `followups`, `who`), conversation mode (`mode`), environment check (`doctor`), first setup (`init`), and kit update (`update`). Run `node framework/tools/collabo.mjs help`. Tests: `node --test "framework/tools/test/*.test.mjs"` |
 | `examples/` | A fictional example project (`sample/`) and an example answer file for `init` (`init-answers.json`) |
 | [CHANGELOG.md](CHANGELOG.md) | Kit changes (kept only in the kit repository) |
 | [LICENSE](LICENSE) · `framework/LICENSE` | MIT License. `framework/LICENSE` is the notice that travels with the kit files into new projects |

@@ -7,9 +7,10 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  loadContext, nextGroups, nextReport, briefReport, estimateReport, followupsReport, whoReport, markBrief, remainingIssues,
-  currentMode, setMode,
+  loadContext, nextGroups, nextReport, briefReport, inboxReport, estimateReport, followupsReport, whoReport, markBrief, remainingIssues,
+  currentMode, setMode, formatBrief, formatInbox,
 } from '../assistant.mjs';
+import { threadHeader, renderEntry } from '../comments.mjs';
 import { CONFIG, tempDir, write, task } from './helpers.mjs';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'collabo.mjs');
@@ -159,13 +160,14 @@ describe('brief: 기준 시각과 개인 파일', () => {
     assert.equal(report.since_source, 'option');
     assert.equal(report.commits.total, 4);
   });
-  test('--mark는 last_brief_at만 쓰고 다른 값과 순서는 그대로 둔다. 다음 브리핑은 그 시각부터', () => {
+  test('--mark는 last_brief_at·last_brief_commit만 쓰고 다른 값과 순서는 그대로 둔다. 다음 브리핑은 그 시각부터', () => {
     const root = fixture();
     const file = path.join(root, '.collabo.local.json');
     fs.writeFileSync(file, JSON.stringify({ person: 'kim', mode: 'guide', paths: { app: 'D:/work/app' } }));
     assert.equal(markBrief(root, NOW), '2026-10-24T12:00:00+09:00');
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    assert.deepEqual(Object.keys(saved), ['person', 'mode', 'paths', 'last_brief_at']);
+    assert.deepEqual(Object.keys(saved), ['person', 'mode', 'paths', 'last_brief_at', 'last_brief_commit']);
+    assert.equal(saved.last_brief_commit, execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim());
     assert.deepEqual(saved.paths, { app: 'D:/work/app' });
     const later = loadContext(root, { now: new Date('2026-10-25T12:00:00+09:00') });
     assert.equal(later.me.id, 'kim', '개인 파일의 person');
@@ -177,6 +179,108 @@ describe('brief: 기준 시각과 개인 파일', () => {
     const report = briefReport(loadContext(root, { now: NOW }));
     assert.equal(report.mode, 'answer-only');
     assert.equal(report.items.filter((item) => item.section === 'suggestion').length, 0);
+  });
+});
+
+// 새 댓글: kim의 task-0040, lee의 task-0041. 기록은 댓글 기록 도구와 같은 형식(renderEntry)으로 쓴다.
+describe('새 댓글: brief 칸과 inbox', () => {
+  const INBOX_CONFIG = { ...CONFIG, inbox: { broadcast_prefixes: ['[장비]'] } };
+  const SINCE = new Date('2026-10-23T00:00:00+09:00');
+  const entry = (id, login, at, body) => renderEntry({
+    id, user: { login, type: 'User' }, created_at: at, updated_at: at, body, html_url: `https://example.invalid/issues/9#issuecomment-${id}`,
+  }, INBOX_CONFIG);
+  function append(root, id, ...entries) {
+    const file = path.join(root, 'threads', `${id}.md`);
+    write(root, `threads/${id}.md`, (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : threadHeader(id)) + entries.join(''));
+  }
+  function commentRepo() {
+    const root = tempDir('collabo-inbox-');
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: root });
+    execFileSync('git', ['config', 'core.autocrlf', 'false'], { cwd: root });
+    write(root, 'framework/config/project.json', JSON.stringify(INBOX_CONFIG, null, 2));
+    write(root, 'tasks/NEXT_ID', '0042\n');
+    fs.mkdirSync(path.join(root, 'agents', 'common'), { recursive: true });
+    write(root, 'tasks/task-0040-mine.md', task('task-0040', { owner: 'kim', approver: 'kim', products: ['alpha'] }));
+    write(root, 'tasks/task-0041-theirs.md', task('task-0041', { owner: 'lee', approver: 'lee', products: ['alpha'] }));
+    commitAt(root, '2026-10-20T09:00:00+09:00', KIM, '요청서');
+    append(root, 'task-0041',
+      entry(101, 'lee-gh', '2026-10-23T01:00:00Z', '[알림] 시작합니다'),
+      entry(102, 'lee-gh', '2026-10-23T02:00:00Z', '@kim-gh 자료 위치를 알려 주세요'),
+      entry(103, 'lee-gh', '2026-10-23T03:00:00Z', '[장비] 시험 장비 사용 시작'));
+    append(root, 'task-0040',
+      entry(104, 'lee-gh', '2026-10-23T04:00:00Z', '확인했습니다'),
+      entry(105, 'kim-gh', '2026-10-23T05:00:00Z', '@kim-gh 내 메모'));
+    commitAt(root, '2026-10-23T15:00:00+09:00', LEE, '댓글 기록');
+    return root;
+  }
+  const kimCtx = (root, now = NOW) => loadContext(root, { now, person: 'kim' });
+  const rows = (report) => report.items.map((item) => [item.key, item.task, item.reasons.join('+'), item.mine]);
+
+  test('나를 부름·내 task·모두에게 알리는 머리표만 보이고, 내 댓글은 빠지며, 시각 순이다', () => {
+    const report = inboxReport(kimCtx(commentRepo()), { since: SINCE });
+    assert.deepEqual(rows(report), [['102', 'task-0041', 'mention', false], ['103', 'task-0041', 'broadcast', false], ['104', 'task-0040', 'my_task', false]]);
+    assert.deepEqual(report.base, { kind: 'time', since: '2026-10-23T00:00:00+09:00', source: 'option' });
+    assert.equal(report.items[0].author, 'lee');
+    assert.equal(report.items[0].time, '2026-10-23T11:00:00+09:00');
+    assert.equal(report.items[0].first_line, '@kim-gh 자료 위치를 알려 주세요');
+    assert.deepEqual(report.items[0].evidence, ['threads/task-0041.md', 'https://example.invalid/issues/9#issuecomment-102']);
+  });
+  test('--all은 나와 상관없는 댓글과 내 댓글까지 보인다', () => {
+    assert.deepEqual(rows(inboxReport(kimCtx(commentRepo()), { since: SINCE, all: true })), [
+      ['101', 'task-0041', '', false], ['102', 'task-0041', 'mention', false], ['103', 'task-0041', 'broadcast', false],
+      ['104', 'task-0040', 'my_task', false], ['105', 'task-0040', 'mention+my_task', true],
+    ]);
+  });
+  test('기준 commit: brief --mark 뒤에 기록된 것만 보인다. 확인하는 순간 앞에 쓰였어도 뒤에 기록되면 보인다', () => {
+    const root = commentRepo();
+    fs.writeFileSync(path.join(root, '.collabo.local.json'), JSON.stringify({ person: 'kim' }));
+    markBrief(root, NOW);
+    append(root, 'task-0041', entry(106, 'lee-gh', '2026-10-24T02:50:00Z', '@kim 확인 직전에 쓴 질문'));
+    commitAt(root, '2026-10-24T12:05:00+09:00', LEE, '댓글 기록(확인 뒤)');
+    const later = loadContext(root, { now: new Date('2026-10-24T13:00:00+09:00') });
+    const report = briefReport(later);
+    assert.deepEqual(report.comments_base.kind, 'commit');
+    assert.deepEqual(report.comments_base.source, 'last_brief_commit');
+    assert.deepEqual(report.items.filter((item) => item.section === 'comment').map((item) => item.key), ['106']);
+    assert.equal(inboxReport(later, { since: NOW }).items.length, 0, '확인 시각으로만 거르면 놓친다');
+  });
+  test('--from으로 이어 보기: 결과의 다음 기준 뒤에 기록된 것만. 이력에 없는 commit은 오류', () => {
+    const root = commentRepo();
+    const first = inboxReport(kimCtx(root), { since: SINCE });
+    append(root, 'task-0040', entry(107, 'lee-gh', '2026-10-24T04:00:00Z', '두 번째 답'));
+    commitAt(root, '2026-10-24T13:00:00+09:00', LEE, '댓글 기록 더');
+    const next = inboxReport(kimCtx(root), { from: first.next_from });
+    assert.deepEqual(rows(next), [['107', 'task-0040', 'my_task', false]]);
+    assert.deepEqual(next.base, { kind: 'commit', commit: first.next_from, source: 'option' });
+    assert.throws(() => inboxReport(kimCtx(root), { from: 'f'.repeat(40) }), /--from의 commit을 이 저장소 이력에서 찾을 수 없다/);
+  });
+  test('개인 파일의 기준 commit이 이력에 없으면 지난 브리핑 시각으로 거른다(그 분의 것부터)', () => {
+    const root = commentRepo();
+    fs.writeFileSync(path.join(root, '.collabo.local.json'), JSON.stringify({
+      person: 'kim', last_brief_at: '2026-10-23T12:00:30+09:00', last_brief_commit: 'f'.repeat(40),
+    }));
+    const report = inboxReport(loadContext(root, { now: NOW }));
+    assert.deepEqual(report.base, { kind: 'time', since: '2026-10-23T12:00:30+09:00', source: 'last_brief_at' });
+    assert.deepEqual(report.items.map((item) => item.key), ['103', '104']);
+  });
+  test('brief 표: 결정 다음에 새 댓글 칸, 쓴 사람·이유·첫 줄·원문', () => {
+    const root = commentRepo();
+    const text = formatBrief(kimCtx(root), briefReport(kimCtx(root), { since: SINCE }));
+    assert.match(text, /\*\*결정이 필요한 것 \(\d+\)\*\*[\s\S]*\*\*나에게 온 새 댓글 \(3\)\*\* — 2026-10-23 00:00 KST 이후\(지정, 시각 기준\)[\s\S]*\*\*하던 일/);
+    assert.match(text, /\| task-0041 \| 2026-10-23 11:00 \| 홍길동\(lee\) \| 나를 부름 \| @kim-gh 자료 위치를 알려 주세요 \| \[원문\]\(https:\/\/example\.invalid\/issues\/9#issuecomment-102\) \|/);
+    assert.match(formatInbox(kimCtx(root), inboxReport(kimCtx(root), { since: SINCE })), /^나에게 온 새 댓글 — kim/);
+  });
+  test('진입점: inbox 표·JSON, --from과 --since를 함께 주면 오류', () => {
+    const root = commentRepo();
+    const run = (...args) => spawnSync(process.execPath, [CLI, 'inbox', '--root', root, '--person', 'kim', '--now', '2026-10-24T12:00:00+09:00', ...args], { encoding: 'utf8' });
+    const table = run('--since', '2026-10-23T00:00:00+09:00');
+    assert.equal(table.status, 0, table.stderr);
+    assert.match(table.stdout, /다음 기준: [0-9a-f]{12} — 같은 대화에서 다시 볼 때 --from [0-9a-f]{12}/);
+    const json = JSON.parse(run('--since', '2026-10-23T00:00:00+09:00', '--format', 'json').stdout);
+    assert.equal(json.command, 'inbox');
+    assert.deepEqual(json.items.map((item) => item.key), ['102', '103', '104']);
+    assert.match(json.next_from, /^[0-9a-f]{40}$/);
+    assert.match(run('--from', json.next_from, '--since', '2026-10-23T00:00:00+09:00').stderr, /--from과 --since는 함께 쓰지 않는다/);
   });
 });
 

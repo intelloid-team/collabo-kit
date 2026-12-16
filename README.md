@@ -5,7 +5,7 @@
 
 [English](README.en.md)
 
-- 상태: v1.3.0(2026-12-14). MIT 라이선스([LICENSE](LICENSE))로 공개합니다. 변경 이력은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
+- 상태: v1.4.0(2026-12-16). MIT 라이선스([LICENSE](LICENSE))로 공개합니다. 변경 이력은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 - 설계: [docs/설계_v1.md](docs/설계_v1.md) · 도우미 답 예시: [docs/도우미_시나리오.md](docs/도우미_시나리오.md)
 - 출발점: 첫 적용 프로젝트에서 운영한 규약 v2.3과 도구입니다. 규약·안내·도구의 메시지는 한국어입니다.
 
@@ -14,7 +14,7 @@
 
 | 파일 | 내용 |
 |---|---|
-| [AGENT_PROTOCOL_v2.md](AGENT_PROTOCOL_v2.md) | 공통 규약(v2.7) |
+| [AGENT_PROTOCOL_v2.md](AGENT_PROTOCOL_v2.md) | 공통 규약(v2.8) |
 | [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) | agent 수칙과 도우미 수칙(대화 시작·대화 방식·맡기) — 어떤 agent든 같은 수칙을 읽는다 |
 | [PROJECT.md](PROJECT.md) | 프로젝트 고유 규칙 — 이 저장소에서는 kit 저장소 자신의 것 |
 | `framework/config/project.json` | 프로젝트 설정 — 사람·승인자·제품·Issue 범위·외부 게시 |
@@ -23,7 +23,7 @@
 | `examples/` | 가상의 예제 프로젝트(`sample/`: 설정과 기록 몇 건)와 첫 설정 답 파일의 예(`init-answers.json`) |
 | [CHANGELOG.md](CHANGELOG.md) | kit 변경 이력 — kit 저장소에만 둔다(새 프로젝트의 첫 설정이 지운다) |
 | [LICENSE](LICENSE) · `framework/LICENSE` | MIT 라이선스. `framework/LICENSE`는 새 프로젝트에 함께 가는 kit 파일의 고지다 |
-| `framework/tools/`, `.github/workflows/` | 도구와 자동화(Node 22 이상) — `node framework/tools/collabo.mjs help`. 조회·검사·Issue 동기화·댓글 기록·외부 게시, 도우미 조회(`brief`·`next`·`estimate`·`followups`·`who`), 대화 방식(`mode`), 환경 점검(`doctor`)·첫 설정(`init`)·kit 갱신(`update`)이 동작한다. 시험: `node --test "framework/tools/test/*.test.mjs"`. 이 저장소에서는 push·PR마다 검사와 시험만 돌고 Issue 동기화·게시는 꺼져 있다 |
+| `framework/tools/`, `.github/workflows/` | 도구와 자동화(Node 22 이상) — `node framework/tools/collabo.mjs help`. 조회·검사·Issue 동기화·댓글 기록·외부 게시, 도우미 조회(`brief`·`next`·`inbox`·`estimate`·`followups`·`who`), 대화 방식(`mode`), 환경 점검(`doctor`)·첫 설정(`init`)·kit 갱신(`update`)이 동작한다. 시험: `node --test "framework/tools/test/*.test.mjs"`. 이 저장소에서는 push·PR마다 검사와 시험만 돌고 Issue 동기화·게시는 꺼져 있다 |
 
 공통 파일과 프로젝트 파일, 개인 파일의 경계는 설계 §3에 있습니다.
 

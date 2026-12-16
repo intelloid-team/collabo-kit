@@ -279,6 +279,45 @@ export function extractQA(text) {
   return { questions, answers };
 }
 
+// ---- 댓글 기록(threads/<task>.md) ----
+
+// 항목 형식은 comments.mjs renderEntry: 표시 줄, 머리줄(시각·쓴 사람·꼬리표·원문 주소), 빈 줄, 본문.
+// 본문 속 표시는 renderEntry가 `<!-- collabo\:`로 바꿔 두므로 한 줄 전체가 표시와 같은 줄은 항목의 시작뿐이다.
+const ENTRY_MARK = /^<!-- collabo:comment=(\S+) -->$/;
+const ENTRY_HEAD = /^### (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) KST · (.+?) · \[원문\]\((\S+)\)\s*$/;
+
+// 기록 파일의 항목을 차례대로 돌려준다. 머리줄을 읽지 못한 항목도 key와 본문은 남긴다(time·login은 null).
+export function parseThreadEntries(text) {
+  const entries = [];
+  let current = null;
+  for (const line of String(text || '').replace(/\r\n/g, '\n').split('\n')) {
+    const mark = ENTRY_MARK.exec(line);
+    if (mark) {
+      current = { key: mark[1], lines: [] };
+      entries.push(current);
+    } else if (current) current.lines.push(line);
+  }
+  return entries.map(({ key, lines }) => {
+    const first = lines.findIndex((line) => line.trim() !== '');
+    const head = first >= 0 ? ENTRY_HEAD.exec(lines[first]) : null;
+    const body = (head ? lines.slice(first + 1) : lines).join('\n').trim();
+    const [author = null, ...tags] = head ? head[3].split(' · ') : [];
+    const login = author ? ((/\(@([^)\s]+)\)$/.exec(author) || /^@(\S+)$/.exec(author) || [])[1] || null) : null;
+    return {
+      key, id: key.split('@')[0], time: head ? new Date(`${head[1]}T${head[2]}:00+09:00`) : null, author, login,
+      edited: tags.includes('수정본'), late: tags.includes('재처리 시점 내용'), url: head ? head[4] : null,
+      body, firstLine: (body.split('\n').find((line) => line.trim() !== '') || '').trim(),
+    };
+  });
+}
+
+// 본문이 그 이름을 부르는가: `@이름`이 앞뒤 경계와 함께 나온다(대소문자 무시). 이메일 주소 속 `@`는 부름이 아니다.
+export function mentions(text, name) {
+  if (!name) return false;
+  const escaped = String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^A-Za-z0-9_.@/-])@${escaped}(?![A-Za-z0-9_-])`, 'i').test(String(text || ''));
+}
+
 // ---- 사람·범위 ----
 
 // 사람 ID·GitHub 계정·등록 이메일·GitHub noreply 이메일(12345+login@users.noreply.github.com)로 사람 ID를 찾는다.

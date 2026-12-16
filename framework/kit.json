@@ -1,7 +1,7 @@
 {
   "_comment": "쓰는 kit 버전과 kit이 관리하는 파일(설계_v1 §4.3·§8). source: true는 kit 저장소 자신이라는 표시로, 새 프로젝트의 첫 설정(init)이 kit의 기록을 정리한다. 이 저장소의 해시는 비워 둔다 — 새 프로젝트의 init과 update가 설치한 파일로 채운다.",
   "kit": "intelloid-team/collabo-kit",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "source": true,
   "files": {
     "AGENT_PROTOCOL_v2.md": null,

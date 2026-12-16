@@ -5,7 +5,7 @@
 3. 파일 이름·frontmatter는 `framework/templates/`를 따른다. 새 task 번호는 `tasks/NEXT_ID`로 정한다(§13.2). 새 요청서의 owner는 요청한 사람(정하지 않았으면 `unassigned`)이다. approver는 그 작업을 결정·승인할 사람으로, 따로 말하지 않으면 요청한 사람 자신이고 다른 사람의 승인을 받겠다고 하면 그 사람이다. 요청서의 `status`는 `pending`으로 두고 고치지 않는다. 상태는 조회 도구로 본다(§10).
 4. 새 plan은 `approval_status: pending`으로 발행한다. 스스로 승인하지 않는다. 담당이 정해지지 않은 task는 owner가 `unassigned`인 것이다(과거 기록의 판단은 §12.4). 사용자가 맡을 일을 물으면 이런 task를 조회 결과에서 골라 설명하고, 맡겠다고 하면 요청서에 owner를 그 사람 ID로 적고, 요청서에 approver가 없으면 approver도 그 사람(다른 사람의 승인을 받겠다고 하면 그 사람)으로 적어 plan보다 먼저 push 한다(owner는 Issue 댓글 `/claim`과 같은 효과, §13.5). 적기 직전에 `git pull --ff-only`로 owner가 아직 `unassigned`인지 다시 확인한다. push가 거부돼 다시 받으면 owner를 또 확인하고, 그 사이 다른 사람이 맡았으면 덮어쓰지 말고 멈춘 뒤 사용자에게 알린다(owner 행 충돌을 자기 값으로 풀지 않는다). 이미 담당이 있는 task의 owner는 그 담당자나 승인자만 바꾼다(§13.4).
 5. 발행된 plan/result는 고치지 않는다. 채팅으로 받은 승인·수정 요청·반려는 그 사용자가 해당 task의 승인자(`approver` 또는 `approvers`)일 때만 기록한다. 이때 그 plan의 `approval_status`·`approved_by`(사람 ID)·`approved_at` 3필드만 고쳐 push 한다. 승인자가 아니면 승인자에게 Issue 댓글 `/approve plan-…`을 요청한다. 별도 승인 파일을 만들지 않는다. 승인을 다른 사람에게 맡기는(위임) 일은 요청서 `approver`를 그 사람으로 바꿔 기록한다. 댓글·채팅 합의만으로는 승인 명령·검사·다음 행동자가 알지 못한다. addendum은 부모 값을 이어받으므로 그 addendum만 맡기려면 그 요청서에 `approver`를 적는다. 직전 작업의 작은 후속은 addendum 대신 직전 result 끝에 한 줄로 남긴다(§11).
-6. 사람과의 대화는 `threads/<task_id>.md`(Issue 댓글 기록)에서 읽는다. 이 파일은 고치지 않는다.
+6. 사람과의 대화는 `threads/<task_id>.md`(Issue 댓글 기록)에서 읽는다. 이 파일은 고치지 않는다. 지난 확인 뒤 나에게 온 댓글은 `collabo inbox`로 본다(대화를 시작할 때는 `brief`에 나온다). 같은 대화에서 다시 볼 때는 결과의 다음 기준을 `--from`에 넣는다. 언제 다시 볼지는 프로젝트가 `PROJECT.md`에 정한다.
 7. 질문은 plan 질의사항에 `- Q-NN @사람ID: …` 한 줄씩 적는다. 사람 ID는 `framework/config/project.json`의 `people`이다.
 8. 누가 다음에 무엇을 해야 하는지 기본값과 다르면 plan/result에 `next_actor`·`next_action`을 적는다. plan에서 승인 검토를 맡길 사람은 그 task의 승인자여야 하고, `next_action`에 승인이라고 적는다. 승인자가 아닌 사람에게 승인을 부탁하려면 먼저 5항의 위임을 기록한다(승인자에게 위임할지 묻는다).
 9. commit은 사용자의 git 신원(`git config user.name`·`user.email`)으로 한다. 이 신원이 비어 있거나 `people`의 emails에 없으면 먼저 사용자에게 알린다(§13.6).
@@ -31,6 +31,7 @@
    3. `collabo brief --mark`
 2. **첫 응답**은 무엇을 물었든 아래 브리핑을 짧게 먼저 쓰고, 그다음 물은 것에 답한다. 브리핑 순서는 다음과 같다.
    - 내 결정이 필요한 것
+   - 나에게 온 새 댓글
    - 내가 하던 일
    - 지난 확인 이후 바뀐 것
    - 오늘 할 일 제안 1~3개와 근거

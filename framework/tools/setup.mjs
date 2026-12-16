@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { RE, UNASSIGNED, loadConfig, configName, personOf, git, readText, kstIso, kstText, fileHash } from './lib.mjs';
+import { RE, UNASSIGNED, loadConfig, configName, personOf, git, isAncestor, readText, kstIso, kstText, fileHash } from './lib.mjs';
 import { SCHEMA, PERSONAL_FILE, MODES, resolvePerson } from './assistant.mjs';
 
 const MIN_NODE = 22;
@@ -67,7 +67,7 @@ function probe(cwd, args) {
   const run = spawnSync('git', ['-c', 'core.quotepath=false', ...args], {
     cwd, env, encoding: 'utf8', timeout: PROBE_TIMEOUT_MS, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   });
-  if (run.status === 0) return { ok: true };
+  if (run.status === 0) return { ok: true, stdout: String(run.stdout || '') };
   if (run.error && run.error.code === 'ETIMEDOUT') return { ok: false, detail: `${PROBE_TIMEOUT_MS / 1000}초 안에 응답이 없다` };
   const lines = String(run.stderr || (run.error && run.error.message) || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const line = lines.find((text) => /^(fatal|error|remote):/i.test(text)) || lines.at(-1) || `종료 코드 ${run.status}`;
@@ -87,7 +87,39 @@ function configProblems(config) {
   if (!people || !Object.keys(people).length) problems.push('people이 비어 있다');
   if (!Array.isArray(config.products) || !config.products.length) problems.push('products가 비어 있다');
   for (const id of config.approvers || []) if (people && !people[id]) problems.push(`approvers의 ${id}가 people에 없다`);
+  // 선택 키: work_trees(추가 작업 트리), inbox.broadcast_prefixes(모두에게 보일 머리표)
+  if (config.work_trees !== undefined && !Array.isArray(config.work_trees)) problems.push('work_trees는 목록이다');
+  (Array.isArray(config.work_trees) ? config.work_trees : []).forEach((entry, index) => {
+    const where = `work_trees[${index}]`;
+    if (!isObject(entry)) problems.push(`${where}는 { path, url, setup } 객체다`);
+    else {
+      if (!isRelativeTree(entry.path)) problems.push(`${where}.path는 작업 기본 폴더 기준 상대 경로다(.. 없이): ${entry.path}`);
+      if (!hasText(entry.url)) problems.push(`${where}.url(origin 주소)이 없다`);
+      if (entry.setup !== undefined && !hasText(entry.setup)) problems.push(`${where}.setup(처음 받는 법)은 글이다`);
+    }
+  });
+  if (config.inbox !== undefined) {
+    const prefixes = isObject(config.inbox) ? config.inbox.broadcast_prefixes : null;
+    if (!isObject(config.inbox) || (prefixes !== undefined && !(Array.isArray(prefixes) && prefixes.every(hasText)))) {
+      problems.push('inbox.broadcast_prefixes는 머리표 글의 목록이다');
+    }
+  }
   return problems;
+}
+
+const isRelativeTree = (rel) => hasText(rel) && !path.isAbsolute(rel) && !/^[A-Za-z]:/.test(rel) && !posix(rel).split('/').includes('..');
+
+// 같은 폴더인가: 실제 경로(8.3 짧은 이름·링크 풀기)로 맞춘다. Windows·macOS는 대소문자를 가리지 않는다.
+function samePath(a, b) {
+  const real = (p) => {
+    try {
+      return fs.realpathSync.native(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  const [x, y] = [a, b].map((p) => posix(real(p)).normalize('NFC').replace(/\/+$/, ''));
+  return ['win32', 'darwin'].includes(process.platform) ? x.toLowerCase() === y.toLowerCase() : x === y;
 }
 
 // 작업 기본 폴더의 지침 파일에 넣을 줄(설계 §3.3: 프로젝트 개요·계약 제약·협업 규칙 한 줄). 파일이 이미 있으면 협업 절만 낸다.
@@ -175,6 +207,47 @@ export function doctorReport(root, { quick = false, now = new Date() } = {}) {
     }
   }
 
+  // 추가 작업 트리(project.json work_trees): 작업 기본 폴더 안의 다른 git 작업 트리가 정한 원격에 연결됐는지 본다.
+  // 폴더가 없으면 이 PC에서 쓰지 않는 것일 수 있어 주의, 폴더가 있는데 연결되지 않았거나 origin이 다르면 실패다.
+  const trees = config && Array.isArray(config.work_trees) ? config.work_trees.filter((entry) => isObject(entry) && isRelativeTree(entry.path) && hasText(entry.url)) : [];
+  if (trees.length && !(workRoot && inCollabo && same(path.basename(parent), workRoot))) {
+    add('work_tree', 'skip', `저장소가 작업 기본 폴더 안에 있지 않아 작업 트리 ${trees.length}개 점검을 생략했다`);
+  } else {
+    for (const entry of trees) {
+      const target = posix(entry.path);
+      const dir = path.resolve(parent, entry.path);
+      const setup = hasText(entry.setup) ? entry.setup : `git clone ${redactUrl(entry.url)}`;
+      const connect = agent(`처음 받는 법을 사람에게 보이고, 확인하면 그대로 연결한다. 로그인·권한 승인은 사람이 한다 — ${setup}`);
+      if (!isDir(dir)) {
+        add('work_tree', 'warn', `${posix(dir)} 폴더가 없다 — 이 PC에서 쓰지 않으면 무시해도 된다`, human(`쓸 PC라면 처음 받는 법대로 받는다 — ${setup}`), { target });
+        continue;
+      }
+      const top = gitValue(dir, ['rev-parse', '--show-toplevel']);
+      if (!top || !samePath(top, dir)) {
+        add('work_tree', 'fail', `${posix(dir)} 폴더가 ${redactUrl(entry.url)}에 연결되지 않았다(git 작업 트리가 아니다)`, connect, { target });
+        continue;
+      }
+      const localOrigin = gitValue(dir, ['remote', 'get-url', 'origin']);
+      if (repoKey(localOrigin) !== repoKey(entry.url)) {
+        add('work_tree', 'fail', `${posix(dir)} 폴더의 origin(${redactUrl(localOrigin) || '없음'})이 설정 주소(${redactUrl(entry.url)})와 다르다`, connect, { target });
+        continue;
+      }
+      add('work_tree', 'ok', `${posix(dir)} — origin ${redactUrl(localOrigin)}`, null, { target });
+      if (quick) continue;
+      // 원격 branch(따라가는 branch가 있으면 그것, 없으면 원격 HEAD)의 commit이 이 작업 트리 HEAD에 들어 있는지만 본다.
+      // fetch는 하지 않는다(읽기 전용).
+      const upstream = gitValue(dir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
+      const ref = upstream.startsWith('origin/') ? `refs/heads/${upstream.slice('origin/'.length)}` : 'HEAD';
+      const remote = probe(dir, ['ls-remote', entry.url, ref]);
+      const sha = remote.ok ? (/^([0-9a-f]{40})\s/m.exec(remote.stdout) || [])[1] : null;
+      if (!remote.ok) add('work_tree_access', 'warn', `접근할 수 없다 — ${remote.detail}`, human('조직 초대 수락·SSO 승인·권한을 확인한다'), { target });
+      else if (sha && isAncestor(dir, sha, 'HEAD') !== true) {
+        add('work_tree_access', 'warn', `원격에 이 PC가 받지 않은 commit이 있다(${sha.slice(0, 12)})`,
+          agent('사람에게 확인한 뒤 받는다', { commands: [`git -C ${target} pull --ff-only`] }), { target });
+      } else add('work_tree_access', 'ok', `접근 확인 — ${redactUrl(entry.url)}`, null, { target });
+    }
+  }
+
   // 사람: git 신원·people 등록·개인 파일
   const name = gitValue(repo, ['config', 'user.name']);
   const email = gitValue(repo, ['config', 'user.email']);
@@ -213,6 +286,7 @@ export function doctorReport(root, { quick = false, now = new Date() } = {}) {
     else if (personal.person && byEmail && personOf(config, personal.person) !== byEmail) notes.push(`person(${personal.person})과 git 이메일의 사람(${byEmail})이 다르다`);
     if (personal.mode !== undefined && !MODES.includes(personal.mode)) problems.push(`mode는 ${MODES.join(' | ')} 중 하나다: ${personal.mode}`);
     if (personal.last_brief_at && (!RE.isoTime.test(personal.last_brief_at) || Number.isNaN(Date.parse(personal.last_brief_at)))) problems.push(`last_brief_at이 시각이 아니다: ${personal.last_brief_at}`);
+    if (personal.last_brief_commit !== undefined && !/^[0-9a-f]{7,64}$/i.test(String(personal.last_brief_commit))) problems.push(`last_brief_commit이 commit 값이 아니다: ${personal.last_brief_commit}`);
     if (personal.paths !== undefined && !isObject(personal.paths)) problems.push('paths는 저장소 이름별 위치 객체다');
     if (personal.kit_source !== undefined && !hasText(personal.kit_source)) problems.push('kit_source는 kit 저장소 주소(문자열)다');
     if (tracked) problems.push('git에 올라가 있다 — 개인 설정은 저장소에 올리지 않는다');
@@ -278,7 +352,7 @@ const STATUS_TEXT = { ok: '통과', warn: '주의', fail: '실패', skip: '생�
 const CHECK_TEXT = {
   node: 'Node', repository: '저장소', config: '설정 파일', records: '기록 폴더', work_root: '작업 기본 폴더', work_root_guide: '작업 기본 폴더 지침',
   git_identity: 'git 신원', person: 'people 등록', personal: '개인 파일', pre_push: 'push 전 검사', remote: '원격 연결',
-  code_repo: '제품 저장소 위치', code_repo_access: '제품 저장소 권한',
+  code_repo: '제품 저장소 위치', code_repo_access: '제품 저장소 권한', work_tree: '작업 트리', work_tree_access: '작업 트리 원격',
 };
 const cell = (text) => String(text).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 

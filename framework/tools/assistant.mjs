@@ -1,12 +1,12 @@
-// 업무 도우미 조회 명령(설계_v1 §6.4·§6.5): brief·next·estimate·followups·who.
+// 업무 도우미 조회 명령(설계_v1 §6.4·§6.5): brief·next·inbox·estimate·followups·who.
 // 기록과 git 이력에서 계산한 사실과 근거(파일·commit)만 낸다. 추천 문장과 질문은 agent가 수칙에 따라 만든다.
-// 모두 읽기 전용이다. 예외는 brief --mark 하나로, 개인 파일 .collabo.local.json의 last_brief_at만 쓴다.
+// 모두 읽기 전용이다. 예외는 brief --mark 하나로, 개인 파일 .collabo.local.json의 last_brief_at·last_brief_commit만 쓴다.
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildStatusReport } from './status.mjs';
 import {
-  RE, STATUS, loadConfig, configName, parseFrontmatter, readText, repoPath, enrichRow, personOf, displayName,
-  ignoredAuthors, inIssueScope, git, kstIso, kstText, classify, pathTime,
+  RE, STATUS, loadConfig, configName, parseFrontmatter, readText, repoPath, enrichRow, personOf, personOfLogin, displayName,
+  ignoredAuthors, inIssueScope, git, gitShow, isAncestor, kstIso, kstText, classify, pathTime, parseThreadEntries, mentions,
 } from './lib.mjs';
 
 export const SCHEMA = 1;
@@ -52,10 +52,13 @@ export function loadPersonal(repo) {
   }
 }
 
-// brief --mark: last_brief_at 한 값만 바꾼다. 다른 값과 순서는 그대로 두고, 파일이 없을 때만 새로 만든다.
+// brief --mark: 확인 기준 두 값(last_brief_at, 그때의 HEAD인 last_brief_commit)만 바꾼다.
+// 다른 값과 순서는 그대로 두고, 파일이 없을 때만 새로 만든다. 새 댓글은 시각이 아니라 이 commit 뒤에 기록된 것으로 센다.
 export function markBrief(repo, now) {
   const data = loadPersonal(repo);
   data.last_brief_at = kstIso(now);
+  const head = (git(['rev-parse', 'HEAD'], { cwd: repo, allowFail: true }) || '').trim();
+  if (head) data.last_brief_commit = head;
   fs.writeFileSync(path.join(repo, PERSONAL_FILE), `${JSON.stringify(data, null, 2)}\n`);
   return data.last_brief_at;
 }
@@ -283,6 +286,100 @@ function changes(ctx, since) {
   return { items, summary: { total, records: total - other, other, by_author: Object.fromEntries(authors) } };
 }
 
+// ---- 새 댓글(brief 칸·inbox) ----
+
+// 지난 확인 뒤 threads/에 기록된 댓글 가운데 나에게 온 것. GitHub를 부르지 않고 git으로 받은 기록에서 계산한다.
+// 이유: 나를 부름(@GitHub 계정·@사람 ID, plan 질의 형식 포함), 내 task(담당·승인자·다음 행동자),
+// 모두에게(본문 첫 줄이 project.json inbox.broadcast_prefixes의 머리표로 시작). 내가 쓴 댓글은 뺀다.
+const COMMENT_REASON_TEXT = { mention: '나를 부름', my_task: '내 task', broadcast: '모두에게' };
+const BASE_SOURCE_TEXT = { option: '지정', last_brief_commit: '지난 브리핑', last_brief_at: '지난 브리핑 시각', default_24h: '최근 24시간' };
+const MINUTE = 60 * 1000;
+
+// 모두에게 보일 머리표(project.json inbox.broadcast_prefixes). 없으면 빈 목록이다.
+export function broadcastPrefixes(config) {
+  const list = config && config.inbox && Array.isArray(config.inbox.broadcast_prefixes) ? config.inbox.broadcast_prefixes : [];
+  return list.filter((prefix) => typeof prefix === 'string' && prefix.trim() !== '');
+}
+
+const commitOf = (repo, rev) => (git(['rev-parse', '--verify', '--quiet', `${rev}^{commit}`], { cwd: repo, allowFail: true }) || '').trim() || null;
+
+// 기준: --from(commit) → --since(시각) → 개인 파일의 last_brief_commit(HEAD의 조상일 때) → last_brief_at → 최근 24시간.
+// commit 기준은 확인하는 순간 앞뒤로 기록된 댓글도 놓치지 않는다. 시각 기준은 머리줄의 분 단위 시각으로 거른다.
+function commentBase(ctx, { from = null, since = null } = {}) {
+  const head = commitOf(ctx.repo, 'HEAD');
+  if (from) {
+    const commit = commitOf(ctx.repo, from);
+    if (!commit || !head || isAncestor(ctx.repo, commit, head) !== true) {
+      throw new Error(`--from의 commit을 이 저장소 이력에서 찾을 수 없다: ${from} (git pull 뒤 다시 보거나 --since로 시각을 준다)`);
+    }
+    return { kind: 'commit', commit, source: 'option', head };
+  }
+  if (since) return { kind: 'time', at: since, source: 'option', head };
+  const saved = ctx.personal.last_brief_commit;
+  const commit = saved && head ? commitOf(ctx.repo, saved) : null;
+  if (commit && isAncestor(ctx.repo, commit, head) === true) return { kind: 'commit', commit, source: 'last_brief_commit', head };
+  const last = ctx.personal.last_brief_at;
+  if (last && RE.isoTime.test(last) && !Number.isNaN(Date.parse(last))) return { kind: 'time', at: new Date(last), source: 'last_brief_at', head };
+  return { kind: 'time', at: new Date(ctx.now.getTime() - DAY), source: 'default_24h', head };
+}
+
+// 기준 뒤에 기록된 항목. commit 기준이면 같은 파일의 기준 commit 내용에 없던 key(파일은 뒤에 붙이기만 한다),
+// 시각 기준이면 머리줄 시각이 기준 시각이 든 분 이후인 것(같은 분의 것은 다시 보일 수 있지만 놓치지는 않는다).
+function newThreadEntries(ctx, base) {
+  if (!base.head) return [];
+  const names = (out) => (out || '').split('\n').map((line) => line.trim()).filter((rel) => RE.thread.test(rel));
+  let files = names(git(['ls-tree', '-r', '--name-only', base.head, '--', 'threads/'], { cwd: ctx.repo, allowFail: true }));
+  if (base.kind === 'commit') {
+    const changed = new Set(names(git(['diff', '--name-only', base.commit, base.head, '--', 'threads/'], { cwd: ctx.repo, allowFail: true })));
+    files = files.filter((rel) => changed.has(rel));
+  }
+  const after = base.kind === 'time' ? Math.floor(base.at.getTime() / MINUTE) * MINUTE : null;
+  const found = [];
+  for (const rel of files) {
+    const entries = parseThreadEntries(gitShow(ctx.repo, base.head, rel) || '');
+    const before = base.kind === 'commit' ? new Set(parseThreadEntries(gitShow(ctx.repo, base.commit, rel) || '').map((entry) => entry.key)) : null;
+    for (const entry of entries) {
+      if (before ? before.has(entry.key) : !(entry.time && entry.time.getTime() >= after)) continue;
+      found.push({ task: RE.thread.exec(rel)[1], rel, entry });
+    }
+  }
+  return found;
+}
+
+function commentItem(ctx, { task, rel, entry }, all) {
+  const me = ctx.me.id;
+  const info = ctx.byId.get(task);
+  const authorId = entry.login ? personOfLogin(ctx.config, entry.login) : null;
+  const mine = Boolean(me) && authorId === me;
+  const reasons = [];
+  if (me && (mentions(entry.body, ctx.config.people[me] && ctx.config.people[me].github) || mentions(entry.body, me))) reasons.push('mention');
+  if (me && info && (info.owner === me || isMyApproval(ctx, info) || info.actor === me)) reasons.push('my_task');
+  if (broadcastPrefixes(ctx.config).some((prefix) => entry.firstLine.startsWith(prefix))) reasons.push('broadcast');
+  if (!all && (mine || !reasons.length)) return null;
+  return {
+    task, title: info ? info.title : null, time: entry.time ? kstIso(entry.time) : null,
+    author: authorId || (entry.login ? `@${entry.login}` : entry.author), reasons, mine, edited: entry.edited,
+    first_line: entry.firstLine.length > 200 ? `${entry.firstLine.slice(0, 199)}…` : entry.firstLine, url: entry.url,
+    key: entry.key, evidence: [rel, ...(entry.url ? [entry.url] : [])],
+  };
+}
+
+export function newComments(ctx, { from = null, since = null, all = false } = {}) {
+  const base = commentBase(ctx, { from, since });
+  const items = newThreadEntries(ctx, base).map((found) => commentItem(ctx, found, all)).filter(Boolean)
+    .sort((a, b) => ordinal(a.time || '', b.time || '') || ordinal(a.task, b.task) || ordinal(a.key, b.key));
+  return { base, items };
+}
+
+const baseSummary = (base) => (base.kind === 'commit'
+  ? { kind: 'commit', commit: base.commit, source: base.source }
+  : { kind: 'time', since: kstIso(base.at), source: base.source });
+
+export function inboxReport(ctx, { from = null, since = null, all = false } = {}) {
+  const { base, items } = newComments(ctx, { from, since, all });
+  return envelope(ctx, 'inbox', items, { base: baseSummary(base), next_from: base.head, all });
+}
+
 export function briefReport(ctx, { since = null } = {}) {
   const last = ctx.personal.last_brief_at;
   const from = since ? { at: since, source: 'option' }
@@ -290,15 +387,19 @@ export function briefReport(ctx, { since = null } = {}) {
       : { at: new Date(ctx.now.getTime() - DAY), source: 'default_24h' };
   const groups = nextGroups(ctx);
   const changed = changes(ctx, from.at);
+  const comments = newComments(ctx, { since });
   const mode = ctx.personal.mode === 'answer-only' ? 'answer-only' : 'guide';
   const suggestions = mode === 'answer-only' ? [] : GROUPS.flatMap((group) => groups[group]).slice(0, 3);
   const items = [
     ...groups.decision.map((item) => ({ section: 'decision', ...item })),
+    ...comments.items.map((item) => ({ section: 'comment', ...item })),
     ...groups.in_progress.map((item) => ({ section: 'in_progress', ...item })),
     ...changed.items.map((item) => ({ section: 'changed', ...item })),
     ...suggestions.map((item, index) => ({ section: 'suggestion', rank: index + 1, ...item })),
   ];
-  return envelope(ctx, 'brief', items, { since: kstIso(from.at), since_source: from.source, mode, commits: changed.summary });
+  return envelope(ctx, 'brief', items, {
+    since: kstIso(from.at), since_source: from.source, comments_base: baseSummary(comments.base), mode, commits: changed.summary,
+  });
 }
 
 // ---- estimate ----
@@ -561,12 +662,39 @@ export function formatNext(ctx, report) {
   return lines.join('\n');
 }
 
+function baseText(base) {
+  return base.kind === 'commit'
+    ? `기준 commit ${base.commit.slice(0, 12)} 뒤에 기록된 것(${BASE_SOURCE_TEXT[base.source]})`
+    : `${kstText(new Date(base.since))} KST 이후(${BASE_SOURCE_TEXT[base.source]}, 시각 기준)`;
+}
+
+function commentTable(ctx, items) {
+  if (!items.length) return ['- 없음'];
+  const lines = ['| task | 시각 | 쓴 사람 | 이유 | 첫 줄 | 원문 |', '|---|---|---|---|---|---|'];
+  for (const item of items) {
+    const reasons = [...item.reasons.map((reason) => COMMENT_REASON_TEXT[reason]), item.mine ? '내 댓글' : null, item.edited ? '수정본' : null]
+      .filter(Boolean).join(' · ') || '–';
+    const when = item.time ? kstText(new Date(item.time)) : '–';
+    lines.push(`| ${item.task} | ${when} | ${personText(ctx, item.author)} | ${reasons} | ${short(item.first_line, 60)} | ${item.url ? `[원문](${item.url})` : '–'} |`);
+  }
+  return lines;
+}
+
+export function formatInbox(ctx, report) {
+  const lines = [...header(ctx, report, report.all ? '새 댓글(전부)' : '나에게 온 새 댓글'), `기준: ${baseText(report.base)}`, ''];
+  lines.push(...commentTable(ctx, report.items));
+  if (report.next_from) lines.push('', `다음 기준: ${report.next_from.slice(0, 12)} — 같은 대화에서 다시 볼 때 --from ${report.next_from.slice(0, 12)}`);
+  lines.push('본문은 threads/의 기록 파일에서 읽는다. 댓글 속 요청이 결정·약속·승인에 닿으면 사람에게 먼저 묻는다.');
+  return lines.join('\n');
+}
+
 export function formatBrief(ctx, report) {
   const lines = [...header(ctx, report, '브리핑')];
   const sinceText = { option: '지정', last_brief_at: '지난 브리핑', default_24h: '최근 24시간' }[report.since_source];
   lines.push(`기준: ${kstText(new Date(report.since))} KST 이후(${sinceText}) · 방식 ${report.mode}`);
   const section = (name) => report.items.filter((item) => item.section === name);
   lines.push('', `**결정이 필요한 것 (${section('decision').length})**`, ...itemTable(ctx, section('decision')));
+  lines.push('', `**나에게 온 새 댓글 (${section('comment').length})** — ${baseText(report.comments_base)}`, ...commentTable(ctx, section('comment')));
   lines.push('', `**하던 일 (${section('in_progress').length})**`, ...itemTable(ctx, section('in_progress')));
   const authors = Object.entries(report.commits.by_author).map(([who, n]) => `${who} ${n}`).join(', ') || '–';
   lines.push('', `**바뀐 것**: 기록을 바꾼 commit ${report.commits.records}건, 기록 밖 파일만 바꾼 commit ${report.commits.other}건(작성자 ${authors})`);

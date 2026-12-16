@@ -11,8 +11,8 @@ import { runSync, summaryText, writePreview } from './sync.mjs';
 import { processEvent, reconcile, outcomeText as commentOutcome } from './comments.mjs';
 import { publish, outcomeText as publishOutcome, targetLines } from './publish.mjs';
 import {
-  loadContext, parseOptionTime, markBrief, currentMode, setMode, PERSONAL_FILE, briefReport, nextReport, estimateReport, followupsReport, whoReport,
-  formatBrief, formatNext, formatEstimate, formatFollowups, formatWho,
+  loadContext, parseOptionTime, markBrief, currentMode, setMode, PERSONAL_FILE, briefReport, nextReport, inboxReport, estimateReport,
+  followupsReport, whoReport, formatBrief, formatNext, formatInbox, formatEstimate, formatFollowups, formatWho,
 } from './assistant.mjs';
 import { doctorReport, formatDoctor, initProject, formatInit } from './setup.mjs';
 import { updateReport, formatUpdate } from './update.mjs';
@@ -119,7 +119,7 @@ const COMMANDS = {
   },
   brief: {
     usage: 'brief [--root DIR] [--person ID] [--since ISO] [--mark] [--now ISO] [--format table|json]',
-    summary: '브리핑 사실: 내 결정·하던 일·기준 시각 이후 바뀐 것·제안 후보(설계 §6.2). --mark는 개인 파일의 last_brief_at만 쓴다',
+    summary: '브리핑 사실: 내 결정·나에게 온 새 댓글·하던 일·기준 시각 이후 바뀐 것·제안 후보(설계 §6.2). --mark는 개인 파일의 last_brief_at·last_brief_commit만 쓴다',
     options: { ...helper, since: { type: 'string' }, mark: { type: 'boolean', default: false } },
     run(values) {
       const ctx = helperContext(values);
@@ -137,6 +137,16 @@ const COMMANDS = {
       if (!Number.isInteger(limit) || limit < 1) throw new Error(`--limit 값은 1 이상의 정수여야 한다: ${values.limit}`);
       const ctx = helperContext(values);
       return render(values, ctx, nextReport(ctx, { limit, unassigned: values.unassigned }), formatNext);
+    },
+  },
+  inbox: {
+    usage: 'inbox [--root DIR] [--person ID] [--from COMMIT | --since ISO] [--all] [--now ISO] [--format table|json]',
+    summary: '지난 브리핑 뒤 threads/에 기록된 댓글 가운데 나에게 온 것: 나를 부름·내 task·모두에게 알리는 머리표(설계 §6.4). 읽기 전용. 결과의 다음 기준을 --from에 넣어 같은 대화에서 이어 본다. --all은 모든 새 댓글',
+    options: { ...helper, from: { type: 'string' }, since: { type: 'string' }, all: { type: 'boolean', default: false } },
+    run(values) {
+      if (values.from && values.since) throw new Error('--from과 --since는 함께 쓰지 않는다');
+      const ctx = helperContext(values);
+      return render(values, ctx, inboxReport(ctx, { from: values.from ?? null, since: optionTime(values, 'since'), all: values.all }), formatInbox);
     },
   },
   estimate: {
@@ -181,7 +191,7 @@ const COMMANDS = {
   },
   doctor: {
     usage: 'doctor [--root DIR] [--quick] [--now ISO] [--format table|json]',
-    summary: '환경 점검: Node·설정·git 신원·people 등록·push 전 검사·원격 연결·개인 파일·작업 기본 폴더·제품 저장소(설계 §6.4). 읽기 전용. --quick은 네트워크를 쓰지 않는다. 실패가 있으면 종료 코드 1',
+    summary: '환경 점검: Node·설정·git 신원·people 등록·push 전 검사·원격 연결·개인 파일·작업 기본 폴더·추가 작업 트리·제품 저장소(설계 §6.4). 읽기 전용. --quick은 네트워크를 쓰지 않는다. 실패가 있으면 종료 코드 1',
     options: { root, quick: { type: 'boolean', default: false }, now: { type: 'string' }, format: { type: 'string', default: 'table' } },
     run(values) {
       requireChoice('format', values.format, ['table', 'json']);

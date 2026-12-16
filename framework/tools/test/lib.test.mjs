@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseFrontmatter, rewriteApproval, setFrontmatterValue, classify, extractQA, inIssueScope, legacyFor, personOf, personOfLogin, rolesFor,
-  firstHeading, kstIso, repoPath, loadConfig, configName, productIds, ignoredAuthors, KNOWN_KEYS,
+  firstHeading, kstIso, repoPath, loadConfig, configName, productIds, ignoredAuthors, KNOWN_KEYS, parseThreadEntries, mentions,
 } from '../lib.mjs';
 import { KNOWN_KEYS as STATUS_KEYS } from '../status.mjs';
+import { threadHeader, renderEntry } from '../comments.mjs';
 import { CONFIG, tempDir, write } from './helpers.mjs';
 
 test('frontmatter: 목록·주석·따옴표·null·중복 키', () => {
@@ -149,4 +150,41 @@ test('알려진 키는 조회 도구와 같은 목록이고, actual_duration_min
   assert.ok(KNOWN_KEYS.has('actual_duration_min'));
   assert.equal(parseFrontmatter('---\nactual_duration_min: 210\n---\n').data.actual_duration_min, '210');
   assert.equal(parseFrontmatter('---\nactual_duration_min: [1, 2]\n---\n').errors.length, 1);
+});
+
+test('댓글 기록: renderEntry 형식의 항목을 차례로 읽는다(수정본·people 밖 계정·본문 속 표시·형식 밖 항목)', () => {
+  const note = (id, login, at, body, more = {}) => ({
+    id, user: { login, type: 'User' }, created_at: at, updated_at: at, body, html_url: `https://example.invalid/issues/9#issuecomment-${id}`, ...more,
+  });
+  const text = threadHeader('task-0040')
+    + renderEntry(note(11, 'lee-gh', '2026-10-24T01:05:00Z', '[장비] 시험 장비 사용 시작\n\n@kim-gh 끝나면 알립니다'), CONFIG)
+    + renderEntry(note(11, 'lee-gh', '2026-10-24T01:05:00Z', '[장비] 고침', { updated_at: '2026-10-24T02:00:00Z' }), CONFIG, { edited: true })
+    + renderEntry(note(12, 'stranger', '2026-10-24T03:00:00Z', '\n첫 줄\n<!-- collabo:comment=99 -->\n둘째 줄'), CONFIG);
+  const entries = parseThreadEntries(text);
+  assert.deepEqual(entries.map((e) => [e.key, e.id, e.login, e.edited, kstIso(e.time), e.firstLine]), [
+    ['11', '11', 'lee-gh', false, '2026-10-24T10:05:00+09:00', '[장비] 시험 장비 사용 시작'],
+    ['11@2026-10-24T02:00:00Z', '11', 'lee-gh', true, '2026-10-24T11:00:00+09:00', '[장비] 고침'],
+    ['12', '12', 'stranger', false, '2026-10-24T12:00:00+09:00', '첫 줄'],
+  ]);
+  assert.equal(entries[0].author, '홍길동(lee) (@lee-gh)');
+  assert.equal(entries[0].url, 'https://example.invalid/issues/9#issuecomment-11');
+  assert.match(entries[0].body, /^\[장비\] 시험 장비 사용 시작\n\n@kim-gh 끝나면 알립니다$/);
+  assert.match(entries[2].body, /<!-- collabo\\:comment=99 -->/, '본문 속 표시는 새 항목이 아니다');
+  assert.deepEqual(parseThreadEntries('# 머리\n\n<!-- collabo:comment=5 -->\n형식 밖 본문\n').map((e) => [e.key, e.time, e.login, e.body]),
+    [['5', null, null, '형식 밖 본문']]);
+  assert.deepEqual(parseThreadEntries(''), []);
+});
+
+test('부름: @이름의 앞뒤 경계, 대소문자 무시, 이메일 주소 속 @는 부름이 아니다', () => {
+  assert.equal(mentions('@Kim-GH 확인 부탁', 'kim-gh'), true);
+  assert.equal(mentions('(@kim) 답', 'kim'), true);
+  assert.equal(mentions('- Q-01 @kim: 범위?', 'kim'), true);
+  assert.equal(mentions('끝에서 부름 @kim.', 'kim'), true);
+  assert.equal(mentions('@kimchi 는 다른 이름', 'kim'), false);
+  assert.equal(mentions('@kim-gh 는 다른 이름', 'kim'), false);
+  assert.equal(mentions('kim@example.com 으로', 'example'), false);
+  assert.equal(mentions('a@kim 붙은 것', 'kim'), false);
+  assert.equal(mentions('아무 말', null), false);
+  assert.equal(mentions('a.b 는 정규식 글자', 'a.b'), false);
+  assert.equal(mentions('@a.b 부름', 'a.b'), true);
 });
