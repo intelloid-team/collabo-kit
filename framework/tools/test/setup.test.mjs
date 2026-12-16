@@ -147,6 +147,8 @@ test('doctor: 원격에 접속하지 못하면 실패로 알리고, git 저장�
   assert.deepEqual(doctorReport(plain, { quick: true }).items.map((item) => [item.check, item.status]), [['node', 'ok'], ['repository', 'fail']]);
 });
 
+const posixPath = (p) => p.replace(/\\/g, '/');
+
 // 추가 작업 트리 설정을 넣어 commit 한다. 작업 트리 원격은 로컬 bare 저장소다.
 function withTrees(p, trees, change = (config) => config) {
   const file = path.join(p.root, 'framework', 'config', 'project.json');
@@ -205,6 +207,10 @@ test('doctor 작업 트리: 전체 점검은 원격 접근과 이 PC가 받지 �
   assert.equal(statuses(doctorReport(p.root))['work_tree_access:자료'], 'warn', 'fetch만 하고 합치지 않았으면 아직 받지 않은 것이다');
   g(tree, 'merge', '-q', '--ff-only', 'origin/main');
   assert.equal(statuses(doctorReport(p.root))['work_tree_access:자료'], 'ok');
+  // 설정 주소에 계정 정보가 붙어 달라도 같은 저장소면 origin 주소로 접속한다(설정 주소로는 접속하지 않는다).
+  withTrees(p, [{ path: '자료', url: `https://someone@${posixPath(treeOrigin)}` }]);
+  assert.equal(statuses(doctorReport(p.root))['work_tree:자료'], 'ok');
+  assert.equal(statuses(doctorReport(p.root))['work_tree_access:자료'], 'ok', '접속은 origin 으로 한다');
   fs.rmSync(treeOrigin, { recursive: true, force: true });
   assert.equal(statuses(doctorReport(p.root))['work_tree_access:자료'], 'warn', '원격에 접속하지 못하면 주의');
 });

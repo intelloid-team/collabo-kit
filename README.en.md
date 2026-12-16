@@ -5,7 +5,7 @@ Requests (tasks), plans, and results are kept as Markdown files. People make the
 
 [한국어](README.md)
 
-- Status: v1.4.0 (2026-12-16), released under the MIT License ([LICENSE](LICENSE)). See [CHANGELOG.md](CHANGELOG.md) for changes.
+- Status: v1.4.1 (2026-12-16), released under the MIT License ([LICENSE](LICENSE)). See [CHANGELOG.md](CHANGELOG.md) for changes.
 - Language: the protocol, guides, templates, and tool messages are in Korean. This English page is an overview; the Korean [README.md](README.md) and [design document](docs/설계_v1.md) are the reference.
 - Origin: the protocol (v2.3) and tools that ran on the first project that adopted collabo, generalized into a kit.
 

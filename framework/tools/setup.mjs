@@ -235,10 +235,11 @@ export function doctorReport(root, { quick = false, now = new Date() } = {}) {
       add('work_tree', 'ok', `${posix(dir)} — origin ${redactUrl(localOrigin)}`, null, { target });
       if (quick) continue;
       // 원격 branch(따라가는 branch가 있으면 그것, 없으면 원격 HEAD)의 commit이 이 작업 트리 HEAD에 들어 있는지만 본다.
-      // fetch는 하지 않는다(읽기 전용).
+      // fetch는 하지 않는다(읽기 전용). 접속은 설정 주소가 아니라 origin으로 한다. 위에서 같은 저장소임을 확인했고,
+      // origin 주소에는 이 PC의 계정 이름이 들어 있을 수 있다(GitHub 계정이 여럿인 PC에서 설정 주소로는 계정을 묻다 막힌다).
       const upstream = gitValue(dir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
       const ref = upstream.startsWith('origin/') ? `refs/heads/${upstream.slice('origin/'.length)}` : 'HEAD';
-      const remote = probe(dir, ['ls-remote', entry.url, ref]);
+      const remote = probe(dir, ['ls-remote', 'origin', ref]);
       const sha = remote.ok ? (/^([0-9a-f]{40})\s/m.exec(remote.stdout) || [])[1] : null;
       if (!remote.ok) add('work_tree_access', 'warn', `접근할 수 없다 — ${remote.detail}`, human('조직 초대 수락·SSO 승인·권한을 확인한다'), { target });
       else if (sha && isAncestor(dir, sha, 'HEAD') !== true) {
